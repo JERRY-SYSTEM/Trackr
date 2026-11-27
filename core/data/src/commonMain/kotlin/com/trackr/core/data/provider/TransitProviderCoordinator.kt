@@ -9,6 +9,7 @@ import com.trackr.core.model.EngineMode
 import com.trackr.core.model.LineTimetable
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.ProvinceCityCatalog
+import com.trackr.core.model.StandardCityCatalog
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitSearchResult
 import com.trackr.core.model.isPureSubwayStation
@@ -208,8 +209,24 @@ class TransitProviderCoordinator(
             if (parent != null) city.copy(parentCity = parent) else city
         }
 
-        cachedCities = enriched
-        return enriched
+        // 5. 按内置 GB/T 2260 标准城市表补齐名称 / 省份，并按 adcode 去重（保留第一个）
+        val seenAdcodes = HashSet<String>()
+        val standardized = enriched.map { city ->
+            val normalized = StandardCityCatalog.normalize(city)
+            val prov = if (normalized.province.isNotBlank() && normalized.province != "其他") {
+                normalized.province
+            } else {
+                ProvinceCityCatalog.inferProvince(normalized.cityName, normalized.mygolbsCityCode)
+            }
+            normalized.copy(province = prov)
+        }.filter { city ->
+            val stdAdcode = StandardCityCatalog.findByAdcode(city.mygolbsCityCode)?.adcode
+            if (stdAdcode != null && !seenAdcodes.add(stdAdcode)) return@filter false
+            true
+        }
+
+        cachedCities = standardized
+        return standardized
     }
 
     /**
