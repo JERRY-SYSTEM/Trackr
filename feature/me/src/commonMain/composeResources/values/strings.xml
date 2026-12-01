@@ -9,7 +9,6 @@
     <string name="me_app_name">追客</string>
     <string name="me_about_version_unknown">版本未知</string>
     <string name="me_about_version">版本 v%1$s</string>
-    <string name="me_about_license">开源协议</string>
     <string name="me_about_data_title">数据声明</string>
     <string name="me_about_data_body">公交实时数据来源于公开网络接口，仅供出行参考。</string>
     <string name="me_about_live_title">实时活动通知</string>

@@ -34,13 +34,13 @@ class GithubUpdateChecker(
 
     companion object {
         /**
-         * 本项目自己的发布通道。`update-v2` 分支的 `update.json` 由
+         * 本项目自己的发布通道。`update` 分支的 `update.json` 由
          * `.github/workflows/update-branch.yml` 在发版时自动覆盖。
          */
         val DEFAULT_ENDPOINTS = listOf(
-            "https://raw.githubusercontent.com/ZYouXPro/Trackr/update-v2/update.json",
-            "https://fastly.jsdelivr.net/gh/ZYouXPro/Trackr@update-v2/update.json",
-            "https://cdn.jsdelivr.net/gh/ZYouXPro/Trackr@update-v2/update.json"
+            "https://raw.githubusercontent.com/ZYouXPro/Trackr/update/update.json",
+            "https://fastly.jsdelivr.net/gh/ZYouXPro/Trackr@update/update.json",
+            "https://cdn.jsdelivr.net/gh/ZYouXPro/Trackr@update/update.json"
         )
     }
 

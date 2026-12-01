@@ -60,7 +60,6 @@ import com.trackr.feature.me.resources.me_about_data_title
 import com.trackr.feature.me.resources.me_about_got_it
 import com.trackr.feature.me.resources.me_about_latest
 import com.trackr.feature.me.resources.me_about_latest_body
-import com.trackr.feature.me.resources.me_about_license
 import com.trackr.feature.me.resources.me_about_live_body_1
 import com.trackr.feature.me.resources.me_about_live_body_2
 import com.trackr.feature.me.resources.me_about_live_title
@@ -177,12 +176,13 @@ fun AboutScreen(
                     LinkRow(
                         title = "GitHub",
                         value = "5151561/Trackr",
+                        badge = "原作者",
                         onClick = { uriHandler.openUri(PROJECT_URL) }
                     )
 
                     DottedDivider()
 
-                    TextRow(title = stringResource(MeRes.string.me_about_license), value = "MIT License")
+                    TextRow(title = "友情提醒", value = "完全免费")
 
                     DottedDivider()
 
@@ -290,7 +290,7 @@ private fun UpdateRow(state: AboutUiState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LinkRow(title: String, value: String, onClick: () -> Unit) {
+private fun LinkRow(title: String, value: String, badge: String? = null, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -304,6 +304,22 @@ private fun LinkRow(title: String, value: String, onClick: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
+        if (!badge.isNullOrBlank()) {
+            // 和到站卡片上的线路号徽章同一套样式（LineBadge）
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            ) {
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+        }
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
