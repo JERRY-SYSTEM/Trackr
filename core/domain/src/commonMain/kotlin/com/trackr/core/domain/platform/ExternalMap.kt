@@ -38,7 +38,7 @@ object ExternalMapUris {
             val (gcjLat, gcjLng) = CoordTransform.wgs84ToGcj02(wgsLat, wgsLng)
             val (bdLat, bdLng) = CoordTransform.gcj02ToBd09(gcjLat, gcjLng)
             "baidumap://map/direction?destination=latlng:${formatCoord(bdLat)},${formatCoord(bdLng)}" +
-                "|name:${percentEncode(name)}&mode=walking&src=android.com.github.u5151561.trackr"
+                "|name:${percentEncode(name)}&mode=walking&src=android.com.zyoux.trackr"
         }
 
         ExternalMapApp.TENCENT -> {

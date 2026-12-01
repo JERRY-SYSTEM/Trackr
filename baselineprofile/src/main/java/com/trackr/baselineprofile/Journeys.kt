@@ -18,7 +18,7 @@ import androidx.test.uiautomator.Until
 /** 被测应用包名；`baselineprofile` 插件会传 `targetAppId`，没传时用正式包名。 */
 internal val targetPackage: String
     get() = InstrumentationRegistry.getArguments().getString("targetAppId")
-        ?: "com.github.u5151561.trackr"
+        ?: "com.zyoux.trackr"
 
 /**
  * 旅程 ③ 要打开的线路：`trackr://line/{cityId}/{lineId}?source=...`（DeepLinkUris.line 的格式）。

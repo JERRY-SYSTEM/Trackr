@@ -285,7 +285,7 @@ class FakeUpdateChecker(var result: UpdateCheckResult) : UpdateChecker {
 }
 
 class FakeAppSigningInfo(
-    override val appId: String = "com.github.u5151561.trackr",
+    override val appId: String = "com.zyoux.trackr",
     private val sha1: String? = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD"
 ) : AppSigningInfo {
     override fun certificateSha1(): String? = sha1

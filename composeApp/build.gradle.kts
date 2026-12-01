@@ -83,7 +83,7 @@ kotlin {
         target.binaries.framework {
             baseName = "ComposeApp"
             isStatic = true
-            binaryOption("bundleId", "com.github.u5151561.trackr.compose")
+            binaryOption("bundleId", "com.zyoux.trackr.compose")
         }
     }
 }

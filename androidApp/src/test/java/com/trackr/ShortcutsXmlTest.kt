@@ -67,6 +67,6 @@ class ShortcutsXmlTest {
 
     private companion object {
         const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
-        const val RELEASE_PACKAGE = "com.github.u5151561.trackr"
+        const val RELEASE_PACKAGE = "com.zyoux.trackr"
     }
 }

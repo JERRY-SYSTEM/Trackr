@@ -41,7 +41,7 @@ class AmapKeyViewModelTest {
     @Test
     fun showsPackageAndSha1_fromAppSigningInfo() {
         val state = createViewModel().uiState.value
-        assertEquals("com.github.u5151561.trackr", state.appId)
+        assertEquals("com.zyoux.trackr", state.appId)
         assertEquals("AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD", state.sha1)
         assertTrue(state.showAndroidSlot)
         assertFalse(state.canSave)
