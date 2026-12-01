@@ -43,8 +43,6 @@ data class TransitLocalSnapshot(
     val sortLinesByArrival: Boolean? = null,
     /** 首页收藏栏仅显示当前城市的收藏（issue #61）；没存过为 null，按关（显示全部城市） */
     val favoritesCurrentCityOnly: Boolean? = null,
-    /** 检查更新也收测试版；没存过为 null，按关 */
-    val betaUpdates: Boolean? = null,
     val nearbyStopsCount: Int? = null,
     val liveNotificationEnabled: Boolean? = null,
     val showOnLockScreen: Boolean? = null,
@@ -72,7 +70,6 @@ interface TransitLocalStore {
     suspend fun saveVoiceAlerts(enabled: Boolean)
     suspend fun saveSortLinesByArrival(enabled: Boolean)
     suspend fun saveFavoritesCurrentCityOnly(enabled: Boolean)
-    suspend fun saveBetaUpdates(enabled: Boolean)
     suspend fun saveNearbyStopsCount(count: Int)
     suspend fun saveLiveNotificationEnabled(enabled: Boolean)
     suspend fun saveShowOnLockScreen(enabled: Boolean)

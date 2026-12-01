@@ -110,8 +110,6 @@ class TransitRepository(
     override val sortLinesByArrival: StateFlow<Boolean> = _sortLinesByArrival.asStateFlow()
     private val _favoritesCurrentCityOnly = MutableStateFlow(initial.favoritesCurrentCityOnly ?: false)
     override val favoritesCurrentCityOnly: StateFlow<Boolean> = _favoritesCurrentCityOnly.asStateFlow()
-    private val _betaUpdates = MutableStateFlow(initial.betaUpdates ?: false)
-    override val betaUpdates: StateFlow<Boolean> = _betaUpdates.asStateFlow()
 
     private val _nearbyStopsCount = MutableStateFlow((initial.nearbyStopsCount ?: 4).coerceIn(1, 16))
     override val nearbyStopsCount: StateFlow<Int> = _nearbyStopsCount.asStateFlow()
@@ -218,10 +216,6 @@ class TransitRepository(
         writer.enqueue { store.saveFavoritesCurrentCityOnly(enabled) }
     }
 
-    override fun setBetaUpdates(enabled: Boolean) {
-        _betaUpdates.value = enabled
-        writer.enqueue { store.saveBetaUpdates(enabled) }
-    }
 
     override fun setAlertThresholdStops(stops: Int) {
         val clamped = stops.coerceIn(AlertThreshold.MIN_STOPS, AlertThreshold.MAX_STOPS)

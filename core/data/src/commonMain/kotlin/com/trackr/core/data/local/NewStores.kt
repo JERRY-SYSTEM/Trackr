@@ -31,7 +31,6 @@ class RoomDataStoreTransitStore(
             voiceAlerts = prefs[SettingsKeys.VOICE_ALERTS],
             sortLinesByArrival = prefs[SettingsKeys.SORT_LINES_BY_ARRIVAL],
             favoritesCurrentCityOnly = prefs[SettingsKeys.FAVORITES_CURRENT_CITY_ONLY],
-            betaUpdates = prefs[SettingsKeys.BETA_UPDATES],
             nearbyStopsCount = prefs[SettingsKeys.NEARBY_STOPS_COUNT],
             liveNotificationEnabled = prefs[SettingsKeys.LIVE_NOTIFICATION_ENABLED],
             showOnLockScreen = prefs[SettingsKeys.SHOW_ON_LOCK_SCREEN],
@@ -81,9 +80,6 @@ class RoomDataStoreTransitStore(
         settings.edit { it[SettingsKeys.FAVORITES_CURRENT_CITY_ONLY] = enabled }
     }
 
-    override suspend fun saveBetaUpdates(enabled: Boolean) {
-        settings.edit { it[SettingsKeys.BETA_UPDATES] = enabled }
-    }
     override suspend fun saveLiveNotificationEnabled(enabled: Boolean) {
         settings.edit { it[SettingsKeys.LIVE_NOTIFICATION_ENABLED] = enabled }
     }

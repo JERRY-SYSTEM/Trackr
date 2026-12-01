@@ -64,8 +64,6 @@ object SettingsKeys {
     /** 首页收藏栏仅显示当前城市的收藏（issue #61）；没有 = 关（显示全部城市） */
     val FAVORITES_CURRENT_CITY_ONLY = booleanPreferencesKey("favorites_current_city_only")
 
-    /** 检查更新也收测试版（beta 通道）；没有 = 关 */
-    val BETA_UPDATES = booleanPreferencesKey("beta_updates")
 
     /** 界面模式（`UiMode` 的名字，第 30 步新加，旧存储没有这个键）；没有或认不出 = 标准版 */
     val UI_MODE = stringPreferencesKey("ui_mode")

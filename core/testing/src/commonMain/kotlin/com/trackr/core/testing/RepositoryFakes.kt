@@ -77,8 +77,6 @@ class FakeSettingsRepository(
     override val sortLinesByArrival: StateFlow<Boolean> = _sortLinesByArrival.asStateFlow()
     private val _favoritesCurrentCityOnly = MutableStateFlow(false)
     override val favoritesCurrentCityOnly: StateFlow<Boolean> = _favoritesCurrentCityOnly.asStateFlow()
-    private val _betaUpdates = MutableStateFlow(false)
-    override val betaUpdates: StateFlow<Boolean> = _betaUpdates.asStateFlow()
 
     private val _nearbyStopsCount = MutableStateFlow(4)
     override val nearbyStopsCount: StateFlow<Int> = _nearbyStopsCount.asStateFlow()
@@ -163,9 +161,6 @@ class FakeSettingsRepository(
         _favoritesCurrentCityOnly.value = enabled
     }
 
-    override fun setBetaUpdates(enabled: Boolean) {
-        _betaUpdates.value = enabled
-    }
 
     override fun setAlertThresholdStops(stops: Int) {
         _alertThresholdStops.value = stops.coerceIn(1, 3)
