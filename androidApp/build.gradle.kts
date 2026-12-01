@@ -1,3 +1,4 @@
+import com.android.build.api.variant.FilterConfiguration
 import java.io.RandomAccessFile
 import java.util.Properties
 
@@ -32,13 +33,17 @@ val amapAndroidKeyRelease = localOrEnv("AMAP_ANDROID_KEY_RELEASE").ifBlank { ama
 // 高德 Web 服务 Key（restapi.amap.com），与 Android 平台 Key 互不通用。
 val amapWebServiceKey = localOrEnv("AMAP_WEB_KEY")
 
+// 版本号唯一来源：defaultConfig 与 APK 产物命名都读这里，改一处即可
+val appVersionCode = 23
+val appVersionName = "0.2.1-zyoux"
+
 android {
     namespace = "com.trackr"
 
     defaultConfig {
         applicationId = "com.zyoux.trackr"
-        versionCode = 23
-        versionName = "0.2.1-zyoux"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         buildConfigField("String", "AMAP_WEB_KEY", "\"$amapWebServiceKey\"")
         // 第 9 步存储开关 USE_NEW_STORE 的默认值（true = Room + DataStore）；运行时可用 files/store_switch 覆盖，见 StoreSwitch
@@ -123,6 +128,22 @@ android {
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+/*
+ * 产物命名：Track-<versionName>-<abi>-<buildType>.apk
+ *   例：Track-0.2.1-zyoux-arm64-v8a-release.apk
+ * ABI 分包时每个包按自己的 ABI 命名；没开分包时用 universal 占位。
+ */
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val abi = output.filters
+                .firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
+                ?.identifier
+            output.outputFileName.set("Track-$appVersionName-${abi ?: "universal"}-${variant.buildType}.apk")
         }
     }
 }
