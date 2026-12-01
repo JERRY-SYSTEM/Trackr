@@ -35,6 +35,43 @@ internal fun platformLabels(stops: List<NearbyStop>): List<String> {
     return if (names.toSet().size == names.size) names else fallback
 }
 
+/**
+ * 刷新回来后重新定位选中的站台。
+ *
+ * 以前这里是「拿 physicalStId 去 `indexOfFirst`，找不到就退回 0」。车来了对同站的其他物理站台
+ * 会拿**查询用的那个 id** 兜底（`ChelaileApiClient` 里 `ifBlank { physicalStId }`），于是多站台时
+ * 几个站台共用一个 id，`indexOfFirst` 永远命中第一个 —— 切到「站台 2」立刻跳回「站台 1」，
+ * 再点「站台 2」还是跳回去，看起来就是「错跳 + 再点无响应」。
+ *
+ * 现在按三层认：
+ * 1. 物理站台 id 唯一 → 跟着它走（数据源换了返回顺序也不会跳错）
+ * 2. 物理站台 id 撞车 → 用站点 id 区分
+ * 3. 都认不出来（id 为空）→ 保留用户点的那个位置，绝不退回到第一个
+ */
+internal fun resolveSelectedIndex(
+    stops: List<NearbyStop>,
+    selected: NearbyStop?,
+    previousIndex: Int
+): Int {
+    if (stops.isEmpty()) return 0
+    val fallback = previousIndex.coerceIn(0, stops.lastIndex)
+    if (selected == null) return fallback
+
+    val physicalId = selected.physicalStId?.trim()?.takeIf { it.isNotEmpty() }
+    val byPhysicalId = if (physicalId == null) {
+        emptyList()
+    } else {
+        stops.indices.filter { stops[it].physicalStId?.trim() == physicalId }
+    }
+    val matched = when {
+        byPhysicalId.size == 1 -> byPhysicalId
+        byPhysicalId.size > 1 -> byPhysicalId.filter { stops[it].stopId == selected.stopId }.ifEmpty { byPhysicalId }
+        selected.stopId.isBlank() -> emptyList()
+        else -> stops.indices.filter { stops[it].stopId == selected.stopId }
+    }
+    return if (matched.size == 1) matched.first() else fallback
+}
+
 /** 列表 key（同一站台内唯一，和旧页面的组成一致） */
 internal fun rowKeyOf(status: NearbyStopLineStatus): String {
     val line = status.line

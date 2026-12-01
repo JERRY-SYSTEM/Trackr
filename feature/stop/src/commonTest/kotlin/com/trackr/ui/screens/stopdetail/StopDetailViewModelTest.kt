@@ -71,9 +71,60 @@ private class CountingStopRepository(
     }
 }
 
+/**
+ * 按查询参数返回不同站台列表的仓库：模拟真实 Provider —— 车来了只给被查的那个物理站台完整线路，
+ * 同站的其他站台是占位，且对没带 `physicalStId` 的站台会用查询用的 id 兜底。
+ */
+private class PlatformStopRepository(
+    private val delegate: FakeRealtimeRepository,
+    private val respond: (queriedPhysicalStId: String?) -> List<NearbyStop>
+) : RealtimeRepository by delegate {
+    val queriedPhysicalIds = mutableListOf<String?>()
+
+    override suspend fun getStopDetail(
+        city: TransitCity,
+        stopId: String?,
+        stopName: String?,
+        physicalStId: String?,
+        namesakeStId: String?,
+        stationLat: Double?,
+        stationLng: Double?,
+        userLat: Double?,
+        userLng: Double?
+    ): Result<List<NearbyStop>> {
+        queriedPhysicalIds += physicalStId
+        return Result.success(respond(physicalStId))
+    }
+}
+
+/** 造一个只有一个站台的 NearbyStop，用线路号区分是哪个站台 */
+private fun platformStop(
+    stopId: String,
+    physicalStId: String?,
+    lineId: String,
+    lineName: String
+) = NearbyStop(
+    stopId = stopId,
+    name = "人民广场",
+    physicalStId = physicalStId,
+    lines = listOf(
+        NearbyStopLineStatus(
+            line = BusLineDirection(
+                lineId = lineId,
+                name = lineName,
+                startStop = "甲站",
+                endStop = "乙站",
+                source = DataSourceType.CHELAILE
+            ),
+            targetOrder = 1,
+            targetStopId = stopId,
+            targetStopName = "人民广场"
+        )
+    )
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class StopDetailViewModelTest {
-
     private val main = MainDispatcherHolder()
 
     private lateinit var settings: FakeSettingsRepository
@@ -434,6 +485,92 @@ class StopDetailViewModelTest {
         viewModel.pausePolling()
     }
 
+    // ================================================================ 切站台：错跳 / 再点无响应
+
+    @Test
+    fun selectPlatform_keepsChoice_whenProviderReusesOnePhysicalId() = runTest(main.dispatcher) {
+        // 车来了对同站的其他物理站台会用查询用的 id 兜底：两个站台的 physicalStId 是同一个。
+        // 以前按 physicalStId 找 indexOfFirst，永远命中第一个，切到站台 2 会跳回站台 1，再点还是跳回去。
+        val stops = listOf(
+            platformStop("stn_1", "phys_1", "line_1", "1路"),
+            platformStop("stn_2", "phys_1", "line_2", "2路")
+        )
+        val repo = PlatformStopRepository(fakeRepository) { stops }
+        val viewModel = newViewModel(realtime = repo, enableAutoPolling = false)
+        testScheduler.runCurrent()
+
+        viewModel.selectStopIndex(1)
+        testScheduler.runCurrent()
+
+        val state = viewModel.uiState.value
+        assertEquals(1, state.selectedStopIndex)
+        assertEquals(listOf("line_2"), state.rows.map { it.lineId })
+    }
+
+    @Test
+    fun selectPlatform_keepsChoice_whenProviderGivesNoPlatformIdAtAll() = runTest(main.dispatcher) {
+        // 站台没有任何 id（physicalStId / stopId 都是空）：只能按位置认，也不能退回第一个
+        val stops = listOf(
+            platformStop("", null, "line_1", "1路"),
+            platformStop("", null, "line_2", "2路")
+        )
+        val repo = PlatformStopRepository(fakeRepository) { stops }
+        val viewModel = newViewModel(realtime = repo, enableAutoPolling = false)
+        testScheduler.runCurrent()
+
+        viewModel.selectStopIndex(1)
+        testScheduler.runCurrent()
+
+        val state = viewModel.uiState.value
+        assertEquals(1, state.selectedStopIndex)
+        assertEquals(listOf("line_2"), state.rows.map { it.lineId })
+    }
+
+    @Test
+    fun selectPlatform_followsPlatform_whenResponseOrderChanges() = runTest(main.dispatcher) {
+        // 返回顺序跟着查询参数变：查询 phys_2 时站台 2 排到第一个。选中项要跟着站台走，不跟位置走
+        val stop1 = platformStop("stn_1", "phys_1", "line_1", "1路")
+        val stop2 = platformStop("stn_2", "phys_2", "line_2", "2路")
+        val repo = PlatformStopRepository(fakeRepository) { queried ->
+            if (queried == "phys_2") listOf(stop2, stop1) else listOf(stop1, stop2)
+        }
+        val viewModel = newViewModel(realtime = repo, enableAutoPolling = false)
+        testScheduler.runCurrent()
+
+        viewModel.selectStopIndex(1)
+        testScheduler.runCurrent()
+
+        val state = viewModel.uiState.value
+        assertEquals(0, state.selectedStopIndex)
+        assertEquals(listOf("line_2"), state.rows.map { it.lineId })
+    }
+
+    @Test
+    fun selectPlatform_queriesThatPlatformInsteadOfTheOnePageOpenedOn() = runTest(main.dispatcher) {
+        // 页面是从 phys_2 打开的，切到没有 physicalStId 的站台 1 时，
+        // 不能拿打开页面那个 id 去查，否则查回来的是站台 2 的数据
+        val stops = listOf(
+            platformStop("stn_1", null, "line_1", "1路"),
+            platformStop("stn_2", "phys_2", "line_2", "2路")
+        )
+        val repo = PlatformStopRepository(fakeRepository) { stops }
+        val viewModel = StopDetailViewModel(
+            cityId = "034", stopId = "stn_2", initialStopName = "人民广场", physicalStId = "phys_2",
+            settings = settings, favorites = favorites, realtime = repo, userLocationStore = userLocationStore,
+            trackingRepository = useRealTracking(), trackingController = controller,
+            transitCodeLauncher = launcher, externalMapNavigator = mapNavigator,
+            enableAutoPolling = false
+        )
+        testScheduler.runCurrent()
+        assertEquals(1, viewModel.uiState.value.selectedStopIndex)
+
+        viewModel.selectStopIndex(0)
+        testScheduler.runCurrent()
+
+        assertEquals(listOf("phys_2", null), repo.queriedPhysicalIds)
+        assertEquals(0, viewModel.uiState.value.selectedStopIndex)
+    }
+
     @Test
     fun testPolling_skipsWhenPreviousLoadStillInFlight() = runTest(main.dispatcher) {
         val repo = CountingStopRepository(fakeRepository)
@@ -515,6 +652,30 @@ class StopDetailViewModelTest {
             )
         )
         assertEquals(listOf("往 上海体育馆", "往 甲"), platformLabels(listOf(sampleStop1, tie)))
+    }
+
+    @Test
+    fun testResolveSelectedIndex_byPhysicalIdStopIdAndPosition() {
+        val a = platformStop("stn_1", "phys_1", "line_1", "1路")
+        val b = platformStop("stn_2", "phys_2", "line_2", "2路")
+
+        // 物理站台 id 唯一：跟着站台走，返回顺序变了也认得出（不看 previousIndex）
+        assertEquals(1, resolveSelectedIndex(listOf(a, b), b, previousIndex = 0))
+        assertEquals(0, resolveSelectedIndex(listOf(a, b), a, previousIndex = 1))
+
+        // 车来了把查询用的 id 补给所有站台：用站点 id 区分，不能取第一个
+        val dupA = platformStop("stn_1", "phys_1", "line_1", "1路")
+        val dupB = platformStop("stn_2", "phys_1", "line_2", "2路")
+        assertEquals(1, resolveSelectedIndex(listOf(dupA, dupB), dupB, previousIndex = 0))
+
+        // 完全没有 id：保留用户点的位置
+        val noId1 = platformStop("", null, "line_1", "1路")
+        val noId2 = platformStop("", null, "line_2", "2路")
+        assertEquals(1, resolveSelectedIndex(listOf(noId1, noId2), noId2, previousIndex = 1))
+
+        // 认不出来时位置越界也要落在范围内
+        assertEquals(1, resolveSelectedIndex(listOf(a, b), null, previousIndex = 9))
+        assertEquals(0, resolveSelectedIndex(emptyList(), a, previousIndex = 3))
     }
 
     @Test

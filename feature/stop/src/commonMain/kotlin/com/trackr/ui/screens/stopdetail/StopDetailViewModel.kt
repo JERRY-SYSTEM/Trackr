@@ -103,6 +103,12 @@ class StopDetailViewModel(
     /** 用户自己切过站台（之后才问「默认方向改成 X？」） */
     private var userSwitchedPlatform = false
 
+    /**
+     * 用户切站台的代数。请求发起时记下，回来时对不上说明用户在请求途中又换过站台，
+     * 这次结果只能按「最新选择」重新定位，不能把选择抢回发起时那个站台。
+     */
+    private var platformEpoch = 0
+
     /** 「默认方向改成 X？」这次打开已经问过了 */
     private var platformPromptHandled = false
 
@@ -262,8 +268,15 @@ class StopDetailViewModel(
             }
 
             val userLoc = userLocationStore.userLocation.value
+            // 发起时记下「选中哪个站台」和代数：回来时用它认站台，不认位置
+            val epoch = platformEpoch
             val currentSelected = _uiState.value.stops.getOrNull(_uiState.value.selectedStopIndex)
-            val queryPhysicalStId = currentSelected?.physicalStId?.takeIf { it.isNotBlank() } ?: physicalStId.takeIf { it.isNotBlank() }
+            // 切站台后按「选中站台自己的」physicalStId 查询。多站台时不能拿打开页面那个顶上，
+            // 否则查询会发到别的站台，回来一看内容和点的不一致；单站台（掌上公交）没有这个问题，
+            // 保持原来「用它兜底」的行为
+            val allowOpenIdFallback = currentSelected == null || _uiState.value.stops.size <= 1
+            val queryPhysicalStId = currentSelected?.physicalStId?.takeIf { it.isNotBlank() }
+                ?: physicalStId.takeIf { allowOpenIdFallback && it.isNotBlank() }
             val queryNamesakeStId = currentSelected?.namesakeStId?.takeIf { it.isNotBlank() } ?: namesakeStId.takeIf { it.isNotBlank() }
             val queryStopId = currentSelected?.stopId?.takeIf { it.isNotBlank() } ?: stopId.takeIf { it.isNotBlank() }
             val city = effectiveCity(queryStopId, queryPhysicalStId, queryNamesakeStId)
@@ -296,14 +309,19 @@ class StopDetailViewModel(
 
                 val resolvedName = stopList.firstOrNull()?.name?.takeIf { it.isNotBlank() }
                     ?: initialStopName.ifBlank { "站点详情" }
-                val currentPhyId = currentSelected?.physicalStId
-                val newIndex = if (currentPhyId != null && stopList.isNotEmpty()) {
-                    val idx = stopList.indexOfFirst { it.physicalStId == currentPhyId }
-                    if (idx >= 0) idx else _uiState.value.selectedStopIndex.coerceIn(0, stopList.size - 1)
-                } else if (stopList.isNotEmpty()) {
-                    // 第一次加载：停在打开时给的那个站台上（从首页的站收藏点进来就是默认站台）
-                    initialPlatformIndex(stopList) ?: _uiState.value.selectedStopIndex.coerceIn(0, stopList.size - 1)
-                } else 0
+                // 第一次加载：停在打开时给的那个站台上（从首页的站收藏点进来就是默认站台）
+                // 之后一律按站台标识重新定位；用户在这次请求途中又换过站台时，用最新的那个选择
+                val newIndex = if (currentSelected == null) {
+                    initialPlatformIndex(stopList) ?: 0
+                } else {
+                    // 用户在这次请求途中又换过站台：以最新那个选择为准，别让旧请求把选择抢回去
+                    val selected = if (epoch == platformEpoch) {
+                        currentSelected
+                    } else {
+                        _uiState.value.stops.getOrNull(_uiState.value.selectedStopIndex) ?: currentSelected
+                    }
+                    resolveSelectedIndex(stopList, selected, _uiState.value.selectedStopIndex)
+                }
 
                 publish {
                     it.copy(
@@ -384,7 +402,10 @@ class StopDetailViewModel(
     fun selectStopIndex(index: Int) {
         if (index in _uiState.value.stops.indices) {
             val changed = index != _uiState.value.selectedStopIndex
-            if (changed) userSwitchedPlatform = true
+            if (changed) {
+                userSwitchedPlatform = true
+                platformEpoch++
+            }
             // 一起等只在一个站台：换站台清空勾选
             publish {
                 it.copy(
