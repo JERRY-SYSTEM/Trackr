@@ -72,6 +72,50 @@ internal fun resolveSelectedIndex(
     return if (matched.size == 1) matched.first() else fallback
 }
 
+/** 这个站台有没有真实线路：线路 id 全空的是数据源给的空壳（不是这个站台的线路） */
+internal fun hasRealLines(stop: NearbyStop): Boolean = stop.lines.any { it.line.lineId.isNotBlank() }
+
+/**
+ * 把这次返回的站台列表并进现有数据：**每个站台只留自己的线路**。
+ *
+ * 数据源只为「当前查询的那个物理站台」返回完整线路，其他站台给的是空壳（线路 id 为空）。
+ * 整份替换会有两个毛病：
+ * - 刚拿到完整线路的站台被空壳盖掉，切过去像是「没反应」
+ * - 空壳站台被别的站台的数据补上，切过去看到的是**另一个站台**的内容
+ *
+ * 所以空壳站台保留之前拿到的线路；拿不到就让它空着，页面选中它时会自己再查一次。
+ */
+internal fun mergePlatforms(previous: List<NearbyStop>, fresh: List<NearbyStop>): List<NearbyStop> {
+    if (previous.isEmpty() || fresh.isEmpty()) return fresh
+    return fresh.mapIndexed { index, stop ->
+        if (hasRealLines(stop)) return@mapIndexed stop
+        val old = matchPlatform(previous, stop, index) ?: return@mapIndexed stop
+        if (!hasRealLines(old)) return@mapIndexed stop
+        stop.copy(lines = old.lines, subwayLineNames = old.subwayLineNames.ifEmpty { stop.subwayLineNames })
+    }
+}
+
+/** 在上一份列表里找同一个站台：先认 physicalStId，认不出才按位置（同站几个站台的 stopId 是一样的） */
+private fun matchPlatform(previous: List<NearbyStop>, stop: NearbyStop, index: Int): NearbyStop? {
+    val physicalId = stop.physicalStId?.trim().orEmpty()
+    if (physicalId.isNotEmpty()) {
+        val byId = previous.filter { it.physicalStId?.trim() == physicalId }
+        if (byId.size == 1) return byId.first()
+        if (byId.size > 1) return byId.getOrNull(index)
+    }
+    return previous.getOrNull(index)?.takeIf { it.physicalStId.isNullOrBlank() }
+}
+
+/**
+ * 把站台顺序固定下来（按 physicalStId 排），免得数据源每次返回的顺序不同时，
+ * 「站台 1 / 2 / 3」这些按位置起的名字指向了另一个站台。
+ * 没有 id 的站台排不了，保持原顺序。
+ */
+internal fun stablePlatformOrder(stops: List<NearbyStop>): List<NearbyStop> {
+    if (stops.size < 2 || stops.any { it.physicalStId.isNullOrBlank() }) return stops
+    return stops.sortedBy { it.physicalStId }
+}
+
 /** 列表 key（同一站台内唯一，和旧页面的组成一致） */
 internal fun rowKeyOf(status: NearbyStopLineStatus): String {
     val line = status.line

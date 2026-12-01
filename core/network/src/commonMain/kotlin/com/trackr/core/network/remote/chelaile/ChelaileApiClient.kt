@@ -530,6 +530,10 @@ class ChelaileApiClient(
         val data = executeEncrypted("$BASE_URL/bus/stop!encryptedPhyStnDetail.action", params)
         val stationList = data.optJSONArray("stationList") ?: JSONArray()
         val result = ArrayList<NearbyStop>()
+        // 只有「整份响应就一个站台」时才拿查询用的 id 兜底。多站台时如果某个站台没带
+        // physicalStId，以前会给它补上查询用的那个 id，于是几个站台共用一个 id ——
+        // 上层按 id 认站台时全部命中第一个，切站台就跳错、还会把别的站台的线路贴过来。
+        val singleStopIdFallback = physicalStId.takeIf { it.isNotBlank() && stationList.length() == 1 }
 
         for (i in 0 until stationList.length()) {
             val st = stationList.getJSONObject(i)
@@ -554,7 +558,7 @@ class ChelaileApiClient(
                     distanceMeters = dist,
                     wgsLat = st.optDouble("lat", 0.0),
                     wgsLng = st.optDouble("lng", 0.0),
-                    physicalStId = st.optString("physicalStId").ifBlank { physicalStId.takeIf { it.isNotBlank() } },
+                    physicalStId = st.optString("physicalStId").ifBlank { singleStopIdFallback },
                     namesakeStId = st.optString("namesakeStId").ifBlank { namesakeStId?.takeIf { it.isNotBlank() } },
                     lines = lineStatuses,
                     subwayLineNames = metroNames

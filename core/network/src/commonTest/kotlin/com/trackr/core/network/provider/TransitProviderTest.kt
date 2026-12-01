@@ -170,6 +170,48 @@ class TransitProviderTest {
     }
 
     @Test
+    fun testChelaileProvider_neverPastesAnotherPlatformsLines() = runBlocking {
+        // 服务端不管查哪个 physicalStId 都返回同一份列表（站台1 完整、站台2 空壳）：
+        // 补全站台2 时绝不能把站台1 的线路贴上去，否则切到站台2 看到的就是站台1 的内容
+        val interceptor = MockHandler { request ->
+            mockResponse(
+                request,
+                """
+                {
+                  "jsonr": {
+                    "data": {
+                      "stationList": [
+                        {
+                          "sn": "西藏中路", "sId": "stn_1", "physicalStId": "phys_1", "lat": 31.231, "lng": 121.471,
+                          "lines": [
+                            { "line": { "lineId": "cl_line_101", "name": "1路", "lineNo": "1", "direction": 0 }, "stnStates": [] }
+                          ]
+                        },
+                        {
+                          "sn": "西藏中路", "sId": "stn_1", "physicalStId": "phys_2", "lat": 31.232, "lng": 121.472,
+                          "lines": [
+                            { "line": { "lineId": "", "name": "1路" }, "stnStates": [] }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+                """.trimIndent()
+            )
+        }
+        val provider = ChelaileTransitProvider(ChelaileApiClient(mockHttpClient(handler = interceptor)))
+
+        val stops = provider.getStopDetail(testCity, StopDetailRequest(stopId = "stn_1", physicalStId = "phys_1"))
+
+        assertEquals(2, stops.size)
+        assertEquals("cl_line_101", stops[0].lines[0].line.lineId)
+        // 站台2 仍然是空壳：宁可没数据，也不能显示成别的站台
+        assertEquals("phys_2", stops[1].physicalStId)
+        assertTrue(stops[1].lines.all { it.line.lineId.isBlank() }, "站台2 被贴上了别的站台的线路")
+    }
+
+    @Test
     fun testChelaileProvider_fallbackToNearbyWhenStopDetailEmpty() = runBlocking {
         // 主查询返回空站台，退化调用同源经纬度 getNearbyStops，过滤纯地铁站点并计算距离
         val interceptor = MockHandler { request ->

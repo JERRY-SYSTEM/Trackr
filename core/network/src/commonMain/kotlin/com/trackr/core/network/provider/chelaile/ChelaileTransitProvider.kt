@@ -209,8 +209,14 @@ class ChelaileTransitProvider(
                                     }
                                 }
                             }.getOrNull()
-                            val matched = subResult?.firstOrNull { it.physicalStId == stop.physicalStId && it.lines.any { l -> l.line.lineId.isNotBlank() } }
-                                ?: subResult?.firstOrNull { it.lines.any { l -> l.line.lineId.isNotBlank() } }
+                            // 只认「同一个物理站台」的补全结果。以前这里还有一层
+                            // `?: subResult.firstOrNull { 有线路 }` 的兜底，服务端没按查询的站台返回时
+                            // 会把**别的站台**的线路贴到这个站台上，切过去看到的就是另一个站台的内容。
+                            // 认不出来就保持空壳，页面选中它时会自己以它为主查询再拉一次。
+                            val matched = subResult?.firstOrNull { candidate ->
+                                candidate.physicalStId == stop.physicalStId &&
+                                    candidate.lines.any { l -> l.line.lineId.isNotBlank() }
+                            }
                             if (matched != null) {
                                 stop.copy(
                                     lines = matched.lines,

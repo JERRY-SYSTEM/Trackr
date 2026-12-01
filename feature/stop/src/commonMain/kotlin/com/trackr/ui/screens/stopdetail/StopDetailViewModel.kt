@@ -309,10 +309,13 @@ class StopDetailViewModel(
 
                 val resolvedName = stopList.firstOrNull()?.name?.takeIf { it.isNotBlank() }
                     ?: initialStopName.ifBlank { "站点详情" }
+                // 每个站台只留自己的线路（空壳不覆盖已有数据），顺序也固定下来，
+                // 免得数据源换顺序时「站台 1 / 2 / 3」指向了另一个站台
+                val platforms = stablePlatformOrder(mergePlatforms(_uiState.value.stops, stopList))
                 // 第一次加载：停在打开时给的那个站台上（从首页的站收藏点进来就是默认站台）
                 // 之后一律按站台标识重新定位；用户在这次请求途中又换过站台时，用最新的那个选择
                 val newIndex = if (currentSelected == null) {
-                    initialPlatformIndex(stopList) ?: 0
+                    initialPlatformIndex(platforms) ?: 0
                 } else {
                     // 用户在这次请求途中又换过站台：以最新那个选择为准，别让旧请求把选择抢回去
                     val selected = if (epoch == platformEpoch) {
@@ -320,7 +323,7 @@ class StopDetailViewModel(
                     } else {
                         _uiState.value.stops.getOrNull(_uiState.value.selectedStopIndex) ?: currentSelected
                     }
-                    resolveSelectedIndex(stopList, selected, _uiState.value.selectedStopIndex)
+                    resolveSelectedIndex(platforms, selected, _uiState.value.selectedStopIndex)
                 }
 
                 publish {
@@ -328,9 +331,9 @@ class StopDetailViewModel(
                         isLoading = false,
                         isRefreshing = false,
                         stopName = resolvedName,
-                        stops = stopList,
+                        stops = platforms,
                         selectedStopIndex = newIndex,
-                        errorMessage = if (stopList.isEmpty()) "暂未查询到该站点的途经线路" else null
+                        errorMessage = if (platforms.isEmpty()) "暂未查询到该站点的途经线路" else null
                     )
                 }
                 alignToWatchedPlatform()

@@ -528,7 +528,8 @@ class StopDetailViewModelTest {
 
     @Test
     fun selectPlatform_followsPlatform_whenResponseOrderChanges() = runTest(main.dispatcher) {
-        // 返回顺序跟着查询参数变：查询 phys_2 时站台 2 排到第一个。选中项要跟着站台走，不跟位置走
+        // 返回顺序跟着查询参数变：查询 phys_2 时站台 2 排到第一个。
+        // 站台顺序按 physicalStId 固定下来，选中项和「站台 N」的编号都不跟着数据源乱跳
         val stop1 = platformStop("stn_1", "phys_1", "line_1", "1路")
         val stop2 = platformStop("stn_2", "phys_2", "line_2", "2路")
         val repo = PlatformStopRepository(fakeRepository) { queried ->
@@ -541,7 +542,7 @@ class StopDetailViewModelTest {
         testScheduler.runCurrent()
 
         val state = viewModel.uiState.value
-        assertEquals(0, state.selectedStopIndex)
+        assertEquals(1, state.selectedStopIndex)
         assertEquals(listOf("line_2"), state.rows.map { it.lineId })
     }
 
@@ -676,6 +677,52 @@ class StopDetailViewModelTest {
         // 认不出来时位置越界也要落在范围内
         assertEquals(1, resolveSelectedIndex(listOf(a, b), null, previousIndex = 9))
         assertEquals(0, resolveSelectedIndex(emptyList(), a, previousIndex = 3))
+    }
+
+    @Test
+    fun selectPlatform_neverShowsAnotherPlatformsLines() = runTest(main.dispatcher) {
+        // 服务端不管查哪个站台，返回的都是「站台1 完整、站台2 空壳」（锚在站台1）。
+        // 切到站台2 时宁可空着，也不能显示站台1 的线路 —— 那正是「点了站台1 却跳到站台2」的观感来源
+        val full1 = platformStop("stn_1", "phys_1", "line_1", "1路")
+        val shell2 = platformStop("stn_2", "phys_2", "", "2路")
+        val repo = PlatformStopRepository(fakeRepository) { listOf(full1, shell2) }
+        val viewModel = newViewModel(realtime = repo, enableAutoPolling = false)
+        testScheduler.runCurrent()
+
+        viewModel.selectStopIndex(1)
+        testScheduler.runCurrent()
+
+        val state = viewModel.uiState.value
+        assertEquals(1, state.selectedStopIndex)
+        assertTrue(state.rows.none { it.lineId == "line_1" }, "站台2 显示成了站台1 的线路")
+    }
+
+    @Test
+    fun testMergePlatforms_keepsEachPlatformsOwnLines() {
+        val full1 = platformStop("stn_1", "phys_1", "line_1", "1路")
+        val full2 = platformStop("stn_2", "phys_2", "line_2", "2路")
+        val shell2 = platformStop("stn_2", "phys_2", "", "2路")
+
+        // 这次只给了站台1 的完整线路，站台2 是空壳：站台2 保留上次拿到的线路，不被清空
+        val merged = mergePlatforms(listOf(full1, full2), listOf(full1, shell2))
+        assertEquals(listOf("line_1"), merged[0].lines.map { it.line.lineId })
+        assertEquals(listOf("line_2"), merged[1].lines.map { it.line.lineId })
+
+        // 站台2 从来没拿到过线路：就让它空着，绝不能变成站台1 的线路
+        val neverHad = mergePlatforms(listOf(full1), listOf(full1, shell2))
+        assertTrue(neverHad[1].lines.all { it.line.lineId.isBlank() })
+    }
+
+    @Test
+    fun testStablePlatformOrder_isDeterministic() {
+        val a = platformStop("stn_1", "phys_b", "line_1", "1路")
+        val b = platformStop("stn_2", "phys_a", "line_2", "2路")
+        assertEquals(listOf("phys_a", "phys_b"), stablePlatformOrder(listOf(a, b)).map { it.physicalStId })
+        assertEquals(listOf("phys_a", "phys_b"), stablePlatformOrder(listOf(b, a)).map { it.physicalStId })
+
+        // 有站台没有 id：排不了，保持原顺序
+        val noId = platformStop("", null, "line_3", "3路")
+        assertEquals(listOf("phys_b", null), stablePlatformOrder(listOf(a, noId)).map { it.physicalStId })
     }
 
     @Test
