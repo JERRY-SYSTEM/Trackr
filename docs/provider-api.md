@@ -173,7 +173,29 @@ suspend fun getTimetable(
 
 ### 4.2 坐标系统一为 WGS-84
 - 所有 Provider 方法入参（`wgsLat`/`wgsLng`、`userLat`/`userLng`、`stationLat`/`stationLng`）和返回模型（`BusStop`、`LiveBus`、`NearbyStop`）一律使用 **WGS-84**。
-- 若上游接口要求或返回 GCJ-02（高德/火星坐标），必须在 `XxxApiClient` 边界处调用 `com.trackr.core.domain.math.CoordTransform` 显式互转，禁止将 GCJ-02 直接透传到领域模型。
+- 若上游接口要求或返回 GCJ-02（高德/火星坐标），必须在 `XxxApiClient` 边界处显式互转，禁止将 GCJ-02 直接透传到领域模型。
+
+**落地方式（不要手写 `CoordTransform` 调用）**：在 `BaseTransitApiClient` 里覆盖 `stationDatum` 声明本源的坐标基准，然后：
+
+```kotlin
+override val stationDatum: GeoDatum = GeoDatum.GCJ02   // 默认 WGS84，需要时覆盖
+
+// 发请求前：领域层 WGS-84 → 上游基准
+val (lat, lng) = outboundLatLng(wgsLat, wgsLng)
+
+// 解析响应后：上游基准 → 领域层 WGS-84
+val (wgsLat, wgsLng) = inboundLatLng(item.optDouble("lat"), item.optDouble("lon"))
+```
+
+| 数据源 | `stationDatum` | 依据 |
+| :--- | :--- | :--- |
+| 车来了 | `WGS84` | 上游原生 WGS-84，算路前才转 GCJ 交给高德 |
+| 掌上公交 | `GCJ02` | `station_lat` / `lat` / `bus_lat` 全为 GCJ-02；实测当 WGS-84 用偏差 574~994 米 |
+| 朗斯 | `WGS84`（**未实测**） | 只有少量县级城市在用，暂无明文样本；接入时需先按下方方法实测 |
+
+**距离一律本地算**：`RouteProjectionMath.resolveDistanceMeters()` 坐标齐全时用 Haversine 覆盖服务端 `distance` / `dis`，服务端值只在坐标缺失时兜底。各源的服务端距离按自家坐标系与算法给出，混用会让切换数据源时同一批站点距离整体跳变。
+
+**怎么实测一个新源的坐标系**：取 2~3 个地标站点（火车站、广场、大学最好），把上游返回的坐标分别按 WGS-84 和 GCJ-02 解释，各自与 OpenStreetMap 上该地标的 WGS-84 坐标算距离。哪种解释的偏差明显更小就是哪种基准。公交站离地标 POI 通常有一两百米，属正常残差。
 
 ### 4.3 KMP 跨平台（Android + iOS）
 - `:core:network` 和 `:core:data` 均为 KMP 模块，`commonMain` **禁止引入 `java.*` 和 `android.*`**。

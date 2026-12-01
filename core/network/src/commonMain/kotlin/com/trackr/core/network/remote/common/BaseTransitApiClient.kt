@@ -1,5 +1,6 @@
 package com.trackr.core.network.remote.common
 
+import com.trackr.core.domain.math.GeoDatum
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.sanitizePlateOrFleetNo
 import com.trackr.core.network.json.JSONObject
@@ -27,6 +28,25 @@ abstract class BaseTransitApiClient(
     /** 一次请求的结果：状态码 + 响应文本 + 去掉 query 的地址（只用于异常信息） */
     protected class TextResponse(val code: Int, val body: String, val safeUrl: String) {
         val isSuccessful: Boolean get() = code in 200..299
+    }
+
+    /**
+     * 上游返回的站点 / 车辆坐标所用的坐标基准。子类按数据源实际情况覆盖。
+     *
+     * 领域层只认 WGS-84：发请求前用 [outboundLatLng] 换成本基准，解析响应后用
+     * [inboundLatLng] 换回 WGS-84。**新增数据源时必须先确认这一点**，写错的代价是
+     * 附近站点距离系统性偏差几百米（掌上公交就踩过这个坑）。
+     */
+    protected open val stationDatum: GeoDatum = GeoDatum.WGS84
+
+    /** 领域层 WGS-84 入参 → 上游要求的坐标系（拼进请求参数前调用） */
+    protected fun outboundLatLng(wgsLat: Double, wgsLng: Double): Pair<Double, Double> =
+        stationDatum.fromWgs84(wgsLat, wgsLng)
+
+    /** 上游返回坐标 → 领域层 WGS-84（填进模型前调用）。无效坐标（≤0）原样返回 */
+    protected fun inboundLatLng(rawLat: Double, rawLng: Double): Pair<Double, Double> {
+        if (rawLat <= 0.0 || rawLng <= 0.0) return rawLat to rawLng
+        return stationDatum.toWgs84(rawLat, rawLng)
     }
 
     /**
@@ -107,15 +127,13 @@ abstract class BaseTransitApiClient(
         userLng: Double?,
         stationLat: Double,
         stationLng: Double
-    ): Int? {
-        if (serverDistance != null && serverDistance > 0) {
-            return serverDistance
-        }
-        if (userLat != null && userLng != null && userLat > 0.0 && userLng > 0.0 && stationLat > 0.0 && stationLng > 0.0) {
-            return RouteProjectionMath.calculateDistanceMeters(userLat, userLng, stationLat, stationLng)
-        }
-        return null
-    }
+    ): Int? = RouteProjectionMath.resolveDistanceMeters(
+        serverDistance = serverDistance,
+        userLat = userLat,
+        userLng = userLng,
+        stationLat = stationLat,
+        stationLng = stationLng
+    )
 
     /**
      * 统一清洗车牌号与自编号，去除机器哈希与无效数据。

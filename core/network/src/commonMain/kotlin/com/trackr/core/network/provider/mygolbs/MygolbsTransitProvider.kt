@@ -122,7 +122,7 @@ class MygolbsTransitProvider(
             stop.copy(
                 wgsLat = stationLat,
                 wgsLng = stationLng,
-                distanceMeters = resolveDistance(
+                distanceMeters = RouteProjectionMath.resolveDistanceMeters(
                     serverDistance = stop.distanceMeters,
                     userLat = request.userLat,
                     userLng = request.userLng,
@@ -154,7 +154,7 @@ class MygolbsTransitProvider(
     }
 
     private fun withDistance(stop: NearbyStop, userLat: Double?, userLng: Double?): NearbyStop {
-        val distance = resolveDistance(
+        val distance = RouteProjectionMath.resolveDistanceMeters(
             serverDistance = stop.distanceMeters,
             userLat = userLat,
             userLng = userLng,
@@ -162,18 +162,5 @@ class MygolbsTransitProvider(
             stationLng = stop.wgsLng
         )
         return if (distance == stop.distanceMeters) stop else stop.copy(distanceMeters = distance)
-    }
-
-    private fun resolveDistance(
-        serverDistance: Int?,
-        userLat: Double?,
-        userLng: Double?,
-        stationLat: Double,
-        stationLng: Double
-    ): Int? {
-        if (serverDistance != null && serverDistance > 0) return serverDistance
-        if (userLat == null || userLng == null) return null
-        if (userLat <= 0.0 || userLng <= 0.0 || stationLat <= 0.0 || stationLng <= 0.0) return null
-        return RouteProjectionMath.calculateDistanceMeters(userLat, userLng, stationLat, stationLng)
     }
 }

@@ -997,7 +997,12 @@ class TransitProviderTest {
         val stops = provider.getNearbyStops(testCity, 31.23, 121.47, 4)
         assertEquals(1, stops.size)
         assertEquals("人民广场", stops[0].name)
-        assertEquals(200, stops[0].distanceMeters)
+        // 服务端 dis=200 是它按 GCJ-02 自算的，本地按换回 WGS-84 的坐标重算（约 355 米）
+        val localDistance = stops[0].distanceMeters
+        assertTrue(
+            localDistance != null && localDistance in 340..370,
+            "距离应由本地 Haversine 决定，实际 $localDistance"
+        )
         assertEquals(DataSourceType.MYGOLBS, stops[0].source)
         assertEquals(1, stops[0].lines.size)
         assertEquals("108路", stops[0].lines[0].line.name)

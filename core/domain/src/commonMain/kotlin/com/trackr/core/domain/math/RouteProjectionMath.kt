@@ -100,6 +100,27 @@ object RouteProjectionMath {
     }
 
     /**
+     * 统一决定「到站距离」用哪个值：**坐标可用就本地算，服务端值只在坐标缺失时兜底**。
+     *
+     * 不能优先信服务端：各数据源按自家坐标系、自家算法（直线 / 沿路 / 不同取整）给出的
+     * `distance` / `dis` 互不可比，切换数据源时同一批站点的距离会整体跳变。全部收敛到
+     * 本函数后，跨源排序与展示才有同一个尺度。
+     */
+    fun resolveDistanceMeters(
+        serverDistance: Int?,
+        userLat: Double?,
+        userLng: Double?,
+        stationLat: Double,
+        stationLng: Double
+    ): Int? {
+        if (userLat != null && userLng != null) {
+            val local = calculateDistanceMeters(userLat, userLng, stationLat, stationLng)
+            if (local != null) return local
+        }
+        return serverDistance?.takeIf { it > 0 }
+    }
+
+    /**
      * 格式化距离文本（小于1公里显示米，大于等于1公里显示公里）
      */
     fun formatDistanceText(meters: Int?): String {

@@ -1,6 +1,7 @@
 package com.trackr.core.network.remote.mygolbs
 
 import com.trackr.core.domain.arrival.StopOrderResolver
+import com.trackr.core.domain.math.GeoDatum
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.domain.platform.MonotonicClock
 import com.trackr.core.domain.platform.ProcessMonotonicClock
@@ -57,6 +58,16 @@ class MygolbsApiClient(
     /** 墙钟：线路详情的更新时刻；测试可注入 */
     private val wallClock: Clock = Clock.System
 ) : BaseTransitApiClient(httpClient) {
+
+    /**
+     * 掌上公交返回的 `station_lat` / `station_lon` / `lat` / `lon` / `bus_lat` / `bus_lng`
+     * **全部是 GCJ-02**，而入参 `LAT` / `LNG` / `MYLAT` / `MYLNG` 也按 GCJ-02 解释。
+     *
+     * 实测（玉林三地标与 OSM WGS-84 对比）：当 WGS-84 用时偏差 574 / 681 / 994 米；
+     * 当 GCJ-02 用时偏差 176 / 145 / 444 米。之前零转换直接透传，是「掌上公交定位
+     * 误差很大」的根因。
+     */
+    override val stationDatum: GeoDatum = GeoDatum.GCJ02
 
     companion object {
         const val API_URL = "https://h5.mygolbs.com/ApiData.do"
@@ -406,8 +417,10 @@ class MygolbsApiClient(
                 if (stationName.isBlank() || !seenStops.add(stationName)) continue
                 if (isSubwayStationName(stationName)) continue // 过滤纯地铁站（保留名称以地铁口命名的地面公交站）
 
-                val lat = item.optDouble("station_lat", 0.0)
-                val lng = item.optDouble("station_lon", 0.0)
+                val (lat, lng) = inboundLatLng(
+                    item.optDouble("station_lat", 0.0),
+                    item.optDouble("station_lon", 0.0)
+                )
                 val stopId = "mg:$normalizedCity:$stationName"
 
                 results.add(
@@ -683,13 +696,14 @@ class MygolbsApiClient(
 
     private suspend fun fetchReverseGeocodeCityName(wgsLat: Double, wgsLng: Double): String? = withContext(Dispatchers.IO) {
         try {
+            val (lat, lng) = outboundLatLng(wgsLat, wgsLng)
             val json = callApi(
                 mapOf(
                     "CMD" to "108",
-                    "LAT" to wgsLat.toString(),
-                    "LNG" to wgsLng.toString(),
-                    "MYLAT" to wgsLat.toString(),
-                    "MYLNG" to wgsLng.toString()
+                    "LAT" to lat.toString(),
+                    "LNG" to lng.toString(),
+                    "MYLAT" to lat.toString(),
+                    "MYLNG" to lng.toString()
                 )
             )
             val cityName = json.optString("msg").trim()
@@ -714,14 +728,15 @@ class MygolbsApiClient(
     ): List<NearbyStop> = withContext(Dispatchers.IO) {
         val normalizedCity = normalizeCityName(cityName)
         try {
+            val (outLat, outLng) = outboundLatLng(wgsLat, wgsLng)
             val json = callApi(
                 mapOf(
                     "CMD" to "106",
                     "CITYNAME" to normalizedCity,
-                    "LAT" to wgsLat.toString(),
-                    "LNG" to wgsLng.toString(),
-                    "MYLAT" to wgsLat.toString(),
-                    "MYLNG" to wgsLng.toString()
+                    "LAT" to outLat.toString(),
+                    "LNG" to outLng.toString(),
+                    "MYLAT" to outLat.toString(),
+                    "MYLNG" to outLng.toString()
                 )
             )
             val dataArr = json.optJSONArray("data") ?: return@withContext emptyList()
@@ -735,8 +750,11 @@ class MygolbsApiClient(
                 // 过滤纯地铁站点
                 if (isSubwayStationName(name)) continue
 
-                val lat = item.optDouble("lat", 0.0)
-                val lng = item.optDouble("lon", 0.0)
+                // 上游是 GCJ-02，先换回 WGS-84 再算距离、再进模型
+                val (lat, lng) = inboundLatLng(
+                    item.optDouble("lat", 0.0),
+                    item.optDouble("lon", 0.0)
+                )
                 val dis = item.optInt("dis", 0)
 
                 rawStationList.add(Triple(name, lat, lng))
@@ -817,13 +835,17 @@ class MygolbsApiClient(
                 else -> null
             }
             val order = st.optInt("stationOrder", i + 1)
+            val (stLat, stLng) = inboundLatLng(
+                st.optDouble("station_lat", 0.0),
+                st.optDouble("station_lon", 0.0)
+            )
             stopsList.add(
                 BusStop(
                     stopId = order.toString(),
                     name = st.optString("stationName"),
                     order = order,
-                    wgsLat = st.optDouble("station_lat", 0.0),
-                    wgsLng = st.optDouble("station_lon", 0.0),
+                    wgsLat = stLat,
+                    wgsLng = stLng,
                     statusNote = statusNote
                 )
             )
@@ -924,8 +946,11 @@ class MygolbsApiClient(
             val bOrder = bIndex + 1
             val statusType = b.optString("statusType")
             val isArrived = (statusType == "0")
-            val bLat = b.optDouble("bus_lat", 0.0)
-            val bLng = b.optDouble("bus_lng", 0.0)
+            // 车辆坐标与站序坐标必须在同一基准上算里程，统一换成 WGS-84
+            val (bLat, bLng) = inboundLatLng(
+                b.optDouble("bus_lat", 0.0),
+                b.optDouble("bus_lng", 0.0)
+            )
             // list 里的 stationName 就是这辆车当前所在 / 正开往的站，和车来了 nextStationName 对齐
             val nextStopName = b.optString("stationName").takeIf { it.isNotBlank() }
 

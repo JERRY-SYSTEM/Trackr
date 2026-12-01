@@ -63,11 +63,15 @@ class BaseTransitApiClientTest {
         assertEquals("湖滨中路站", client.testCleanSubwaySuffix("湖滨中路站(M)"))
     }
 
+    /**
+     * 距离一律本地算：服务端 `distance` / `dis` 由各源按自家坐标系和算法给出，跨源不可比，
+     * 只在坐标缺失时兜底。
+     */
     @Test
-    fun testResolveDistance_prefersServerDistance() {
+    fun testResolveDistance_prefersLocalMathOverServerValue() {
         val client = TestTransitApiClient(unusedHttpClient())
 
-        // Server distance > 0 is preferred
+        // 坐标齐全时，服务端距离被本地 Haversine 覆盖
         val dist = client.testResolveDistance(
             serverDistance = 350,
             userLat = 31.23,
@@ -75,7 +79,32 @@ class BaseTransitApiClientTest {
             stationLat = 31.24,
             stationLng = 121.48
         )
-        assertEquals(350, dist)
+        assertNotNull(dist)
+        assertTrue(dist in 1400..1520, "expected local haversine, got $dist")
+
+        // 没有用户坐标时，服务端距离才被采用
+        assertEquals(
+            350,
+            client.testResolveDistance(
+                serverDistance = 350,
+                userLat = null,
+                userLng = null,
+                stationLat = 31.24,
+                stationLng = 121.48
+            )
+        )
+
+        // 站点没有坐标时，同样退回服务端距离
+        assertEquals(
+            350,
+            client.testResolveDistance(
+                serverDistance = 350,
+                userLat = 31.23,
+                userLng = 121.47,
+                stationLat = 0.0,
+                stationLng = 0.0
+            )
+        )
     }
 
     @Test
