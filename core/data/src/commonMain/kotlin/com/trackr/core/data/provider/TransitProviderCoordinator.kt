@@ -321,11 +321,24 @@ class TransitProviderCoordinator(
         } else {
             emptyList()
         }
-        if (primary.isNotEmpty() || mode != EngineMode.LENZ) return primary
+        if (primary.isNotEmpty() || mode != EngineMode.LENZ) return sortByLocalDistance(primary)
 
-        val chelaile = providers[DataSourceType.CHELAILE] ?: return primary
-        return runCatching { chelaile.getNearbyStops(city, wgsLat, wgsLng, limit) }.getOrDefault(emptyList())
+        val chelaile = providers[DataSourceType.CHELAILE] ?: return sortByLocalDistance(primary)
+        return sortByLocalDistance(
+            runCatching { chelaile.getNearbyStops(city, wgsLat, wgsLng, limit) }.getOrDefault(emptyList())
+        )
     }
+
+    /**
+     * 按**本地**算出的距离从近到远排。
+     *
+     * 上游返回的顺序是它按自己收到的坐标排的，而那个坐标为了隐私已经收敛到约 110 米网格
+     * （见 `NearbyLocationPolicy`），网格边界上相邻站点可能被排反。这里用精确坐标重算的
+     * `distanceMeters` 重排一次，用户看到的先后顺序始终是真实距离顺序。
+     */
+    private fun sortByLocalDistance(stops: List<NearbyStop>): List<NearbyStop> =
+        if (stops.size < 2) stops
+        else stops.sortedBy { it.distanceMeters ?: Int.MAX_VALUE }
 
     /**
      * 搜索：只查当前数据源，去掉地铁线路和纯地铁站，线路按名字自然排序。

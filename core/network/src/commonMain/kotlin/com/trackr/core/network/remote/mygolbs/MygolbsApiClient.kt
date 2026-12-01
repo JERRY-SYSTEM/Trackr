@@ -696,7 +696,9 @@ class MygolbsApiClient(
 
     private suspend fun fetchReverseGeocodeCityName(wgsLat: Double, wgsLng: Double): String? = withContext(Dispatchers.IO) {
         try {
-            val (lat, lng) = outboundLatLng(wgsLat, wgsLng)
+            // 反查城市只需要百米级精度，没必要把精确坐标发出去
+            val (queryLat, queryLng) = nearbyQueryLatLng(wgsLat, wgsLng)
+            val (lat, lng) = outboundLatLng(queryLat, queryLng)
             val json = callApi(
                 mapOf(
                     "CMD" to "108",
@@ -728,7 +730,9 @@ class MygolbsApiClient(
     ): List<NearbyStop> = withContext(Dispatchers.IO) {
         val normalizedCity = normalizeCityName(cityName)
         try {
-            val (outLat, outLng) = outboundLatLng(wgsLat, wgsLng)
+            // 出网用收敛后的坐标（隐私门控）；下面的距离计算仍用精确的 wgsLat/wgsLng
+            val (queryLat, queryLng) = nearbyQueryLatLng(wgsLat, wgsLng)
+            val (outLat, outLng) = outboundLatLng(queryLat, queryLng)
             val json = callApi(
                 mapOf(
                     "CMD" to "106",

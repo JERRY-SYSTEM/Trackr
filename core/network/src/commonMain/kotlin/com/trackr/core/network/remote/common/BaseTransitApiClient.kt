@@ -1,6 +1,7 @@
 package com.trackr.core.network.remote.common
 
 import com.trackr.core.domain.math.GeoDatum
+import com.trackr.core.domain.math.NearbyLocationPolicy
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.sanitizePlateOrFleetNo
 import com.trackr.core.network.json.JSONObject
@@ -48,6 +49,19 @@ abstract class BaseTransitApiClient(
         if (rawLat <= 0.0 || rawLng <= 0.0) return rawLat to rawLng
         return stationDatum.toWgs84(rawLat, rawLng)
     }
+
+    /**
+     * 附近站查询对外暴露的定位精度（隐私门控，见 issue #71）。默认收敛到约 110 米网格。
+     *
+     * 子类或 DI 可按用户设置覆盖。**只影响发出去的参数**：本地的距离计算、排序仍用调用方
+     * 传入的精确坐标，所以站点距离数字与先后顺序不受影响。
+     */
+    protected open val nearbyLocationPolicy: NearbyLocationPolicy
+        get() = NearbyLocationPolicy.NEIGHBORHOOD
+
+    /** 附近站查询要发出去的坐标：按 [nearbyLocationPolicy] 收敛 */
+    protected fun nearbyQueryLatLng(wgsLat: Double, wgsLng: Double): Pair<Double, Double> =
+        nearbyLocationPolicy.converge(wgsLat, wgsLng)
 
     /**
      * 发一次请求并读出响应文本。协程取消时底层请求一起取消（Ktor 自带）。

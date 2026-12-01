@@ -197,6 +197,10 @@ val (wgsLat, wgsLng) = inboundLatLng(item.optDouble("lat"), item.optDouble("lon"
 
 **怎么实测一个新源的坐标系**：取 2~3 个地标站点（火车站、广场、大学最好），把上游返回的坐标分别按 WGS-84 和 GCJ-02 解释，各自与 OpenStreetMap 上该地标的 WGS-84 坐标算距离。哪种解释的偏差明显更小就是哪种基准。公交站离地标 POI 通常有一两百米，属正常残差。
 
+**附近站出网坐标要收敛（issue #71）**：附近站查询会带用户坐标，首页每 5 秒一次。`BaseTransitApiClient.nearbyQueryLatLng()` 按 `NearbyLocationPolicy` 把坐标吸附到约 110 米网格后才写进请求参数；**本地算距离、排序仍用调用方给的精确坐标**，所以距离数字和先后顺序不受影响。逆地理反查城市 / 区县同样走这个收敛（只需要百米级精度）。
+
+`TransitProviderCoordinator.getNearbyStops()` 会在返回前按本地 `distanceMeters` 重排一次——上游是按它收到的网格坐标排的，网格边界上相邻站点可能被排反。
+
 ### 4.3 KMP 跨平台（Android + iOS）
 - `:core:network` 和 `:core:data` 均为 KMP 模块，`commonMain` **禁止引入 `java.*` 和 `android.*`**。
 - 优先继承 `BaseTransitApiClient`，复用以下基础设施：

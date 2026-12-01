@@ -40,8 +40,8 @@ import kotlin.concurrent.Volatile
 /**
  * v3 公交首页（重构计划第 19 步，原 `HomeViewModel`）。
  *
- * - 附近站固定 6 个；附近站 + 收藏实时每 3 秒轮询一次，由 [BusHomeRoute] 随 STARTED 开关（§4.4），
- *   恢复时距上次刷新超过一个周期就立即补刷。
+ * - 附近站固定 6 个；附近站 + 收藏实时每 5 秒轮询一次，由 [BusHomeRoute] 随 STARTED 开关（§4.4），
+ *   恢复时距上次刷新超过一个周期就立即补刷。发出去的坐标已收敛到约 110 米网格（issue #71）。
  * - 定位走 [LocationRepository.bestFix]（4.5 秒窗口内取最准）。
  * - 追踪卡读所有会话（同时可以追多项，一项一张卡）；「结束」只停那一项。
  * - 乘车码按钮：「我的」里选了平台就直接打开，选了「每次询问」才弹选择。
@@ -743,7 +743,15 @@ class BusHomeViewModel(
     companion object {
         /** 附近站固定 6 个（v3：删掉「附近站数」设置） */
         const val NEARBY_STOPS_LIMIT = 6
-        const val POLLING_INTERVAL_MS = 3_000L
+
+        /**
+         * 首页自动刷新周期。
+         *
+         * 每个周期都会向第三方公交服务发一次附近站查询（参数含坐标，已按
+         * `NearbyLocationPolicy` 收敛到约 110 米网格）。3 秒一次既没必要——上游实时数据本身
+         * 就是十几秒一更新——也放大了位置暴露面，改成 5 秒。
+         */
+        const val POLLING_INTERVAL_MS = 5_000L
 
         const val NEARBY_FAILED = "附近站没刷出来，下拉再试一次"
 

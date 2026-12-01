@@ -1,6 +1,7 @@
 package com.trackr.core.network.remote.mygolbs
 
 import com.trackr.core.domain.math.GeoDatum
+import com.trackr.core.domain.math.NearbyLocationPolicy
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.network.testing.mockHttpClient
 import com.trackr.core.network.testing.mockResponse
@@ -67,10 +68,14 @@ class MygolbsCoordinateDatumTest {
 
         client.getNearbyStops("玉林市", wgsLat, wgsLng, limit = 4)
 
-        // 上游按 GCJ-02 解释入参，发 WGS-84 过去会让它自己的 dis 也算错
-        val (expectLat, expectLng) = GeoDatum.GCJ02.fromWgs84(wgsLat, wgsLng)
+        // 出网坐标 = 先按 NearbyLocationPolicy 收敛到百米网格，再换成上游要求的 GCJ-02。
+        // 上游按 GCJ-02 解释入参，发 WGS-84 过去会让它自己的 dis 也算错。
+        val (gridLat, gridLng) = NearbyLocationPolicy.NEIGHBORHOOD.converge(wgsLat, wgsLng)
+        val (expectLat, expectLng) = GeoDatum.GCJ02.fromWgs84(gridLat, gridLng)
         assertTrue(captured.contains("LAT=$expectLat"), "实际请求体：$captured")
         assertTrue(captured.contains("LNG=$expectLng"), "实际请求体：$captured")
+        // 精确坐标不能出现在请求里
+        assertTrue(!captured.contains("LAT=$wgsLat"), "精确纬度泄露了：$captured")
     }
 
     @Test

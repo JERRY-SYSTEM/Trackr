@@ -268,11 +268,13 @@ class ChelaileApiClient(
 
     private suspend fun fetchReverseGeocode(wgsLat: Double, wgsLng: Double): ReverseGeocodeResult? = withContext(Dispatchers.IO) {
         try {
+            // 反查城市 / 区县只需要百米级精度，没必要把精确坐标发出去
+            val (queryLat, queryLng) = nearbyQueryLatLng(wgsLat, wgsLng)
             val params = LinkedHashMap(DEFAULT_PARAMS).apply {
-                put("lat", wgsLat.toString())
-                put("lng", wgsLng.toString())
-                put("geo_lat", wgsLat.toString())
-                put("geo_lng", wgsLng.toString())
+                put("lat", queryLat.toString())
+                put("lng", queryLng.toString())
+                put("geo_lat", queryLat.toString())
+                put("geo_lng", queryLng.toString())
                 put("gpsType", "wgs")
                 put("gpstype", "wgs")
                 put("geo_type", "wgs")
@@ -446,13 +448,15 @@ class ChelaileApiClient(
         wgsLng: Double,
         limit: Int = 4
     ): List<NearbyStop> = withContext(Dispatchers.IO) {
+        // 出网用收敛后的坐标（隐私门控）；下面的距离计算仍用精确的 wgsLat/wgsLng
+        val (queryLat, queryLng) = nearbyQueryLatLng(wgsLat, wgsLng)
         val params = LinkedHashMap(DEFAULT_PARAMS).apply {
             put("cityId", cityId)
             put("localCityId", "undefined")
-            put("lat", wgsLat.toString())
-            put("lng", wgsLng.toString())
-            put("geo_lat", wgsLat.toString())
-            put("geo_lng", wgsLng.toString())
+            put("lat", queryLat.toString())
+            put("lng", queryLng.toString())
+            put("geo_lat", queryLat.toString())
+            put("geo_lng", queryLng.toString())
             put("type", "5")
             put("permission", "0")
         }
