@@ -1,6 +1,5 @@
 package com.trackr.data.remote.update
 
-import android.os.Build
 import com.trackr.core.domain.platform.UpdateChecker
 import com.trackr.core.model.AppUpdateInfo
 import com.trackr.core.model.UpdateCheckResult
@@ -8,9 +7,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
-import io.ktor.http.URLProtocol
 import io.ktor.http.isSuccess
-import io.ktor.http.parseUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -20,13 +17,14 @@ import kotlinx.serialization.json.Json
 import java.io.IOException
 
 /**
- * 基于 GitHub / CDN 的应用更新检测器（只在 Android，重构计划 §2.9）
+ * 基于 GitHub / CDN 的应用更新检测器（只在 Android，重构计划 §2.9）。
+ *
+ * 只回答「有没有新版本」：拿到结果后由关于页弹窗提示，用户点「确认」就关掉，
+ * 不下载安装包、不跳浏览器、不强制更新。
  */
 class GithubUpdateChecker(
     private val httpClient: HttpClient,
     private val endpointUrls: List<String> = DEFAULT_ENDPOINTS,
-    /** 当前设备支持的 ABI，按优先级排列；用在高德原生库按 ABI 分包后挑对应安装包 */
-    private val supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList(),
     private val json: Json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true
@@ -35,32 +33,15 @@ class GithubUpdateChecker(
 ) : UpdateChecker {
 
     companion object {
-        val DEFAULT_ENDPOINTS = listOf(
-            "https://raw.githubusercontent.com/5151561/Trackr/update-v2/update.json",
-            "https://fastly.jsdelivr.net/gh/5151561/Trackr@update-v2/update.json",
-            "https://cdn.jsdelivr.net/gh/5151561/Trackr@update-v2/update.json"
-        )
-
-
-        /** 更新包下载地址允许的域名白名单（精确匹配，不含子域名） */
-        val ALLOWED_DOWNLOAD_HOSTS = setOf(
-            "github.com",
-            "objects.githubusercontent.com",
-            "raw.githubusercontent.com",
-            "cdn.jsdelivr.net",
-            "fastly.jsdelivr.net"
-        )
-
         /**
-         * 校验下载地址：必须是 https，且 host 在 [ALLOWED_DOWNLOAD_HOSTS] 白名单内
+         * 本项目自己的发布通道。`update-v2` 分支的 `update.json` 由
+         * `.github/workflows/update-branch.yml` 在发版时自动覆盖。
          */
-        fun isAllowedDownloadUrl(url: String): Boolean {
-            val trimmed = url.trim()
-            // Ktor 解析不带协议的串时会默认补 http；这里要求原串明确以 https:// 开头
-            if (!trimmed.startsWith("https://", ignoreCase = true)) return false
-            val parsed = parseUrl(trimmed) ?: return false
-            return parsed.protocol == URLProtocol.HTTPS && parsed.host.lowercase() in ALLOWED_DOWNLOAD_HOSTS
-        }
+        val DEFAULT_ENDPOINTS = listOf(
+            "https://raw.githubusercontent.com/ZYouXPro/Trackr/update-v2/update.json",
+            "https://fastly.jsdelivr.net/gh/ZYouXPro/Trackr@update-v2/update.json",
+            "https://cdn.jsdelivr.net/gh/ZYouXPro/Trackr@update-v2/update.json"
+        )
     }
 
     override suspend fun checkForUpdates(
@@ -84,10 +65,7 @@ class GithubUpdateChecker(
 
         if (newest != null) {
             return@withContext if (newest.versionCode > currentVersionCode) {
-                UpdateCheckResult.HasUpdate(
-                    updateInfo = newest,
-                    isForceUpdate = newest.forceUpdate || currentVersionCode < newest.minSupportedVersionCode
-                )
+                UpdateCheckResult.HasUpdate(updateInfo = newest)
             } else {
                 UpdateCheckResult.UpToDate(currentVersionName)
             }
@@ -114,14 +92,6 @@ class GithubUpdateChecker(
             throw IOException("Empty response body from $url")
         }
 
-        val updateInfo = json.decodeFromString<AppUpdateInfo>(bodyString)
-        // 按 ABI 选包；细分地址不合规时回退到通用地址，两者均不合规则排除该源。
-        val pickedUrl = updateInfo.pickDownloadUrl(supportedAbis)
-        val downloadUrl = when {
-            isAllowedDownloadUrl(pickedUrl) -> pickedUrl
-            isAllowedDownloadUrl(updateInfo.downloadUrl) -> updateInfo.downloadUrl
-            else -> throw IOException("更新下载地址不合规：$pickedUrl")
-        }
-        return updateInfo.copy(downloadUrl = downloadUrl)
+        return json.decodeFromString<AppUpdateInfo>(bodyString)
     }
 }

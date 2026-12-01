@@ -47,7 +47,6 @@ val meModule = module {
         val version = getOrNull<AppVersionInfo>() ?: AppVersionInfo(1, "0.0.1")
         AboutViewModel(
             updateChecker = getOrNull(),
-            updateInstaller = getOrNull(),
             versionProvider = { version.code to version.name }
         )
     }
