@@ -11,7 +11,6 @@ def main():
     if tag.startswith("refs/tags/"):
         tag = tag.replace("refs/tags/", "")
 
-    repo = os.environ.get("GITHUB_REPOSITORY", "5151561/Trackr")
     release_body = os.environ.get("RELEASE_BODY", "").strip()
 
     # 版本名称：如果 tag 为形如 v0.0.3，则去掉前导 v
@@ -47,45 +46,15 @@ def main():
     out_dir = os.environ.get("OUTPUT_DIR", "update-branch")
     out_json_path = os.path.join(out_dir, "update.json")
 
-    min_supported_version_code = 1
-    force_update = False
-
-    # 读取旧 update.json 以继承旧有配置
-    if os.path.exists(out_json_path):
-        try:
-            with open(out_json_path, "r", encoding="utf-8") as f:
-                old_data = json.load(f)
-                min_supported_version_code = old_data.get("minSupportedVersionCode", 1)
-                force_update = old_data.get("forceUpdate", False)
-        except Exception as e:
-            print(f"Warning: Failed to read existing {out_json_path}: {e}")
-
     publish_time = datetime.date.today().isoformat()
-    download_url = (
-        f"https://github.com/{repo}/releases/tag/{tag}"
-        if tag
-        else f"https://github.com/{repo}/releases"
-    )
 
-    # 按 ABI 分包：release 资产统一命名 trackr-<版本>-<abi>.apk，App 按设备架构直接下对应包。
-    # 没有 tag（workflow_dispatch 手动触发）时不写细分地址，App 回退到 downloadUrl。
-    download_urls = {}
-    if tag:
-        asset_base = f"https://github.com/{repo}/releases/download/{tag}"
-        download_urls = {
-            "arm64-v8a": f"{asset_base}/trackr-{version_name}-arm64-v8a.apk",
-            "armeabi-v7a": f"{asset_base}/trackr-{version_name}-armeabi-v7a.apk",
-        }
-
+    # 应用内只做「检查更新」提示，不再下载安装，所以元数据只需要版本信息和更新日志。
+    # 下载地址、ABI 分包、强制更新这些字段已经不再被 App 读取，不再生成。
     update_data = {
         "versionCode": version_code,
         "versionName": version_name,
-        "minSupportedVersionCode": min_supported_version_code,
         "changelog": changelog,
-        "downloadUrl": download_url,
-        "downloadUrls": download_urls,
-        "publishTime": publish_time,
-        "forceUpdate": force_update
+        "publishTime": publish_time
     }
 
     os.makedirs(out_dir, exist_ok=True)
