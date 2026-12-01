@@ -19,6 +19,7 @@ import com.trackr.core.model.TimetableSegment
 import com.trackr.core.network.json.JSONArray
 import com.trackr.core.network.json.JSONObject
 import com.trackr.core.network.remote.common.BaseTransitApiClient
+import com.trackr.core.network.remote.common.NearbyLocationGate
 import com.trackr.core.network.remote.common.ServiceHours
 import com.trackr.core.network.remote.common.SingleFlightCache
 import com.trackr.core.network.remote.common.TimetableRules
@@ -56,8 +57,10 @@ class MygolbsApiClient(
     /** 单调时钟：各级短缓存和逆地理复用窗口；测试可注入 */
     private val clock: MonotonicClock = ProcessMonotonicClock,
     /** 墙钟：线路详情的更新时刻；测试可注入 */
-    private val wallClock: Clock = Clock.System
-) : BaseTransitApiClient(httpClient) {
+    private val wallClock: Clock = Clock.System,
+    /** 附近站出网坐标的收敛策略（issue #71），和另外两个客户端共用同一个实例 */
+    nearbyLocationGate: NearbyLocationGate? = null
+) : BaseTransitApiClient(httpClient, nearbyLocationGate) {
 
     /**
      * 掌上公交返回的 `station_lat` / `station_lon` / `lat` / `lon` / `bus_lat` / `bus_lng`

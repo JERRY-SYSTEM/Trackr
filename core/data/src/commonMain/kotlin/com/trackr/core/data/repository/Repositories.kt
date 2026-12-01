@@ -1,5 +1,6 @@
 package com.trackr.core.data.repository
 
+import com.trackr.core.domain.math.NearbyLocationPolicy
 import com.trackr.core.model.ThemeColors
 import com.trackr.core.domain.tracking.LocationCadence
 import com.trackr.core.model.AmapTipItem
@@ -84,6 +85,22 @@ interface SettingsRepository {
     /** 首页收藏栏仅显示当前城市的收藏（issue #61），默认关（显示全部城市） */
     val favoritesCurrentCityOnly: StateFlow<Boolean>
 
+    /**
+     * 首页「自动刷新定位」，默认**开**（issue #71）：「我的」里可以关掉，关掉后首页不再定时刷新
+     * 附近站与收藏实时，只保留下拉刷新和手动定位——省流量，也少向第三方暴露位置。
+     *
+     * 只影响首页的自动刷新；定位本身（权限、系统开关）不受它管。
+     */
+    val autoRefreshLocation: StateFlow<Boolean>
+
+    /**
+     * 附近站查询**发给第三方**的坐标精度（issue #71），默认 [NearbyLocationPolicy.NEIGHBORHOOD]（约百米网格）。
+     *
+     * 值由 `NearbyLocationGate` 持有：ApiClient 每次发请求时读它，改完下一次请求立刻生效。
+     * 只影响出网参数，本地算距离、排序仍用精确坐标。
+     */
+    val nearbyLocationPolicy: StateFlow<NearbyLocationPolicy>
+
     val nearbyStopsCount: StateFlow<Int>
     val isLiveNotificationEnabled: StateFlow<Boolean>
 
@@ -127,6 +144,8 @@ interface SettingsRepository {
     fun setVoiceAlerts(enabled: Boolean)
     fun setSortLinesByArrival(enabled: Boolean)
     fun setFavoritesCurrentCityOnly(enabled: Boolean)
+    fun setAutoRefreshLocation(enabled: Boolean)
+    fun setNearbyLocationPolicy(policy: NearbyLocationPolicy)
 }
 
 /**

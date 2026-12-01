@@ -42,6 +42,7 @@ import kotlin.concurrent.Volatile
  *
  * - 附近站固定 6 个；附近站 + 收藏实时每 5 秒轮询一次，由 [BusHomeRoute] 随 STARTED 开关（§4.4），
  *   恢复时距上次刷新超过一个周期就立即补刷。发出去的坐标已收敛到约 110 米网格（issue #71）。
+ *   「我的」里的「自动刷新定位」关掉后不再定时刷新，只保留下拉刷新和手动定位。
  * - 定位走 [LocationRepository.bestFix]（4.5 秒窗口内取最准）。
  * - 追踪卡读所有会话（同时可以追多项，一项一张卡）；「结束」只停那一项。
  * - 乘车码按钮：「我的」里选了平台就直接打开，选了「每次询问」才弹选择。
@@ -94,7 +95,8 @@ class BusHomeViewModel(
     internal val pollingCoordinator = PollingCoordinator(
         scope = viewModelScope,
         strategy = FixedDelayPollingStrategy(POLLING_INTERVAL_MS),
-        initialEnabled = enableAutoPolling
+        // 「自动刷新定位」关着时建起来就不轮询，等 Route 那边 setPollingActive 也不会开（见 applyPollingState）
+        initialEnabled = enableAutoPolling && settings.autoRefreshLocation.value
     ) {
         pollRealtimeOnce()
     }
@@ -253,6 +255,12 @@ class BusHomeViewModel(
             settings.favoritesCurrentCityOnly.collect { enabled ->
                 edit { it.copy(favoritesCurrentCityOnly = enabled) }
             }
+        }
+
+        // 「自动刷新定位」（issue #71）：关掉后立刻停轮询，重新打开时按当前位置接着刷。
+        // drop(1) 只响应**用户真的改了设置**：初始那次发射不算，否则会把 pausePolling() 显式停掉的轮询又拉起来
+        viewModelScope.launch {
+            settings.autoRefreshLocation.drop(1).collect { applyPollingState() }
         }
 
         // 初始化加载支持的城市
@@ -495,8 +503,24 @@ class BusHomeViewModel(
     /**
      * 设置轮询是否激活（由 [BusHomeRoute] 的 `LifecycleStartEffect` 调：首页 entry 在组合里且 ≥ STARTED 时为 true）。
      * 从暂停恢复时，若距上次刷新已超过一个轮询周期，立即补刷一次，而不是再等一个完整周期。
+     *
+     * 「自动刷新定位」关掉时这里只记下首页在不在前台，不真的开轮询——用户一打开开关就按当前位置接着轮询。
      */
     fun setPollingActive(active: Boolean) {
+        lifecyclePollingActive = active
+        applyPollingState()
+    }
+
+    /** 首页 entry 是否在前台（[setPollingActive] 记下来的），和「自动刷新定位」一起决定轮不轮询 */
+    @Volatile
+    private var lifecyclePollingActive = false
+
+    /**
+     * 真正决定轮不轮询：首页在前台 **且** 用户开着「自动刷新定位」。
+     * 关掉后只保留下拉刷新和手动定位，不再定时向第三方发坐标（issue #71）。
+     */
+    private fun applyPollingState() {
+        val active = lifecyclePollingActive && settings.autoRefreshLocation.value
         val resuming = active && !pollingCoordinator.isPollingActive
         pollingCoordinator.setActive(active)
         if (!active) {

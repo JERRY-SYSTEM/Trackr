@@ -30,7 +30,7 @@ class OnboardingDialogOrderTest {
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     private val fontPrompt = "字太小看不清？"
-    private val disclosure = "位置信息权限说明"
+    private val disclosure = "位置信息使用说明"
     private var locationGrantedCalls = 0
 
     private fun grant(vararg permissions: String) {

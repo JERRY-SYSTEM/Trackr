@@ -63,6 +63,8 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
         voiceAlerts = if (prefs.contains(KEY_VOICE_ALERTS)) prefs.getBoolean(KEY_VOICE_ALERTS, false) else null,
         sortLinesByArrival = if (prefs.contains(KEY_SORT_LINES_BY_ARRIVAL)) prefs.getBoolean(KEY_SORT_LINES_BY_ARRIVAL, false) else null,
         favoritesCurrentCityOnly = if (prefs.contains(KEY_FAVORITES_CURRENT_CITY_ONLY)) prefs.getBoolean(KEY_FAVORITES_CURRENT_CITY_ONLY, false) else null,
+        autoRefreshLocation = if (prefs.contains(KEY_AUTO_REFRESH_LOCATION)) prefs.getBoolean(KEY_AUTO_REFRESH_LOCATION, true) else null,
+        nearbyLocationPolicy = prefs.getString(KEY_NEARBY_LOCATION_POLICY, null),
         nearbyStopsCount = if (prefs.contains(KEY_NEARBY_STOPS_COUNT)) prefs.getInt(KEY_NEARBY_STOPS_COUNT, 4) else null,
         liveNotificationEnabled = if (prefs.contains(KEY_LIVE_NOTIFICATION)) prefs.getBoolean(KEY_LIVE_NOTIFICATION, true) else null,
         showOnLockScreen = if (prefs.contains(KEY_SHOW_ON_LOCK_SCREEN)) prefs.getBoolean(KEY_SHOW_ON_LOCK_SCREEN, true) else null,
@@ -109,6 +111,14 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
 
     override suspend fun saveFavoritesCurrentCityOnly(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_FAVORITES_CURRENT_CITY_ONLY, enabled).apply()
+    }
+
+    override suspend fun saveAutoRefreshLocation(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_REFRESH_LOCATION, enabled).apply()
+    }
+
+    override suspend fun saveNearbyLocationPolicy(name: String) {
+        prefs.edit().putString(KEY_NEARBY_LOCATION_POLICY, name).apply()
     }
 
 
@@ -169,6 +179,8 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
         private const val KEY_VOICE_ALERTS = "voice_alerts"
         private const val KEY_SORT_LINES_BY_ARRIVAL = "sort_lines_by_arrival"
         private const val KEY_FAVORITES_CURRENT_CITY_ONLY = "favorites_current_city_only"
+        private const val KEY_AUTO_REFRESH_LOCATION = "auto_refresh_location"
+        private const val KEY_NEARBY_LOCATION_POLICY = "nearby_location_policy"
         private const val KEY_NEARBY_STOPS_COUNT = "nearby_stops_count"
         private const val KEY_LIVE_NOTIFICATION = "is_live_notification_enabled"
         private const val KEY_SHOW_ON_LOCK_SCREEN = "show_on_lock_screen"

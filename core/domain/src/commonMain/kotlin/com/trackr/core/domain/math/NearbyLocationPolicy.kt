@@ -5,7 +5,7 @@ import kotlin.math.roundToLong
 /**
  * 附近站点查询时**对外**暴露的定位精度。
  *
- * 背景（issue #71）：首页默认每 3 秒向第三方公交服务发一次附近站查询，请求参数里带经纬度。
+ * 背景（issue #71）：首页开着「自动刷新定位」时每 5 秒向第三方公交服务发一次附近站查询，请求参数里带经纬度。
  * 精确 GPS 坐标足以定位到具体楼栋，而「附近有哪些站」本身只需要百米级精度。把坐标在出网前
  * 收敛到网格，可以显著降低位置暴露，又不影响功能。
  *
@@ -28,6 +28,8 @@ enum class NearbyLocationPolicy {
      * 只发当前城市中心点（调用方给不出中心点时退化为 [NEIGHBORHOOD]）。
      *
      * 适合「只看本城有哪些线路」这类完全不需要位置的场景。
+     * **暂未放进设置界面**：ApiClient 这一层拿不到城市中心点，放出来会是个名不副实的选项
+     * （见 `MeScreen` 的 `LOCATION_POLICY_CHOICES`）。
      */
     CITY_CENTER;
 
@@ -57,8 +59,15 @@ enum class NearbyLocationPolicy {
     }
 
     companion object {
+        /** 默认档：收敛到百米网格。设置里没存过、或存了个认不出的值都按它 */
+        val DEFAULT = NEIGHBORHOOD
+
         /** 网格精度：小数点后位数。3 位 ≈ 110 米 */
         const val GRID_DECIMALS = 3
+
+        /** 从持久化的名字读回来（`name`）；null 或认不出时按 [DEFAULT] */
+        fun fromName(raw: String?): NearbyLocationPolicy =
+            entries.firstOrNull { it.name == raw } ?: DEFAULT
 
         private const val GRID_SCALE = 1_000.0
 

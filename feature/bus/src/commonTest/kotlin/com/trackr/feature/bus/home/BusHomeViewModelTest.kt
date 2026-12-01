@@ -599,6 +599,40 @@ class BusHomeViewModelTest {
     }
 
     @Test
+    fun testAutoRefreshLocation_offKeepsPollingStopped() = runTest(main.dispatcher) {
+        // 「我的 → 出行 → 自动刷新定位」关掉（issue #71）：首页在前台也不轮询，只留手动刷新
+        fakeRepository.settings.setAutoRefreshLocation(false)
+        val viewModel = createViewModel(enableAutoPolling = true)
+        testScheduler.runCurrent()
+
+        assertFalse(viewModel.isPollingActive, "关掉自动刷新后建起来就不该轮询")
+
+        viewModel.setPollingActive(true)
+        testScheduler.runCurrent()
+        assertFalse(viewModel.isPollingActive, "首页在前台也不该轮询")
+
+        // 重新打开：按当前位置接着轮询
+        fakeRepository.settings.setAutoRefreshLocation(true)
+        testScheduler.runCurrent()
+        assertTrue(viewModel.isPollingActive)
+
+        viewModel.setPollingActive(false)
+    }
+
+    @Test
+    fun testAutoRefreshLocation_switchingOffStopsRunningPolling() = runTest(main.dispatcher) {
+        val viewModel = createViewModel(enableAutoPolling = true)
+        testScheduler.runCurrent()
+        viewModel.setPollingActive(true)
+        assertTrue(viewModel.isPollingActive)
+
+        fakeRepository.settings.setAutoRefreshLocation(false)
+        testScheduler.runCurrent()
+
+        assertFalse(viewModel.isPollingActive, "改设置后立刻停轮询")
+    }
+
+    @Test
     fun testSetPollingActive_resumeAfterOneInterval_refreshesImmediately() = runTest(main.dispatcher) {
         val clock = FakeClock()
         val viewModel = createViewModel(elapsedRealtimeMillis = clock::elapsedMillis)

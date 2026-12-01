@@ -65,6 +65,7 @@ import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.domain.math.NearbyLocationPolicy
 import com.trackr.core.model.EngineMode
 import com.trackr.core.model.RailMode
 import com.trackr.core.model.ThemeMode
@@ -82,6 +83,10 @@ import com.trackr.feature.me.resources.me_arrival_alert
 import com.trackr.feature.me.resources.me_arrival_alert_desc
 import com.trackr.feature.me.resources.me_auto_stop_after_boarding
 import com.trackr.feature.me.resources.me_auto_stop_after_boarding_desc
+import com.trackr.feature.me.resources.me_auto_refresh_location
+import com.trackr.feature.me.resources.me_auto_refresh_location_desc
+import com.trackr.feature.me.resources.me_location_accuracy
+import com.trackr.feature.me.resources.me_location_accuracy_desc
 import com.trackr.feature.me.resources.me_background_location
 import com.trackr.feature.me.resources.me_background_location_desc_off
 import com.trackr.feature.me.resources.me_background_location_desc_on
@@ -140,6 +145,7 @@ fun MeScreen(
     var showAlertThresholdDialog by rememberSaveable { mutableStateOf(false) }
     var showRailModeDialog by rememberSaveable { mutableStateOf(false) }
     var showEngineModeDialog by rememberSaveable { mutableStateOf(false) }
+    var showLocationAccuracyDialog by rememberSaveable { mutableStateOf(false) }
     var showRemindersSheet by rememberSaveable { mutableStateOf(false) }
     // 状态栏胶囊「去开启」的说明弹窗：只有用户自己点进来时才出现，开始追踪时不弹（issue #29）
     var showLiveUpdateGuide by rememberSaveable { mutableStateOf(false) }
@@ -207,6 +213,21 @@ fun MeScreen(
 
             item(key = "group_trip", contentType = "settings_group") {
                 SettingsGroup(title = stringResource(MeRes.string.me_group_travel)) {
+                    // 定位相关（issue #71）：先给「要不要自动刷新」，再给「刷新时发多准的坐标」
+                    SwitchRow(
+                        title = stringResource(MeRes.string.me_auto_refresh_location),
+                        subtitle = stringResource(MeRes.string.me_auto_refresh_location_desc),
+                        checked = state.autoRefreshLocation,
+                        onCheckedChange = { onEvent(MeEvent.SetAutoRefreshLocation(it)) }
+                    )
+                    GroupDivider()
+                    SettingRow(
+                        title = stringResource(MeRes.string.me_location_accuracy),
+                        subtitle = stringResource(MeRes.string.me_location_accuracy_desc),
+                        value = nearbyLocationPolicyLabel(state.nearbyLocationPolicy),
+                        onClick = { showLocationAccuracyDialog = true }
+                    )
+                    GroupDivider()
                     SettingRow(
                         title = stringResource(MeRes.string.me_data_source),
                         value = engineModeLabel(state.engineMode),
@@ -438,6 +459,20 @@ fun MeScreen(
         )
     }
 
+    if (showLocationAccuracyDialog) {
+        ChoiceDialog(
+            title = stringResource(MeRes.string.me_location_accuracy),
+            options = LOCATION_POLICY_CHOICES,
+            selected = state.nearbyLocationPolicy,
+            label = ::nearbyLocationPolicyLabel,
+            onSelect = {
+                onEvent(MeEvent.SetNearbyLocationPolicy(it))
+                showLocationAccuracyDialog = false
+            },
+            onDismiss = { showLocationAccuracyDialog = false }
+        )
+    }
+
     if (showRemindersSheet) {
         RemindersSheet(
             reminders = state.reminders,
@@ -463,6 +498,25 @@ private fun railModeLabel(mode: RailMode): String = when (mode) {
     RailMode.Horizontal -> "横排"
     RailMode.Vertical -> "竖排"
 }
+
+/**
+ * 附近站出网坐标的精度档位（issue #71）。文案和 `NearbyLocationPolicy` 的注释对齐：
+ * 说的是**发出去**的坐标，不是本地用的那份。
+ */
+private fun nearbyLocationPolicyLabel(policy: NearbyLocationPolicy): String = when (policy) {
+    NearbyLocationPolicy.PRECISE -> "精确"
+    NearbyLocationPolicy.NEIGHBORHOOD -> "约百米"
+    NearbyLocationPolicy.CITY_CENTER -> "仅城市中心"
+}
+
+/**
+ * 设置里能选的档位。`CITY_CENTER` 不在里面：它要城市中心点，而 ApiClient 这一层只拿得到城市 id / 名字，
+ * 拿不到中心坐标，放出来就成了「写着仅城市中心、实际还是百米网格」的假选项。等中心点接通再放。
+ */
+private val LOCATION_POLICY_CHOICES = listOf(
+    NearbyLocationPolicy.PRECISE,
+    NearbyLocationPolicy.NEIGHBORHOOD
+)
 
 private fun engineModeLabel(mode: EngineMode): String = mode.displayName
 

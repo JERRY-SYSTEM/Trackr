@@ -199,6 +199,8 @@ val (wgsLat, wgsLng) = inboundLatLng(item.optDouble("lat"), item.optDouble("lon"
 
 **附近站出网坐标要收敛（issue #71）**：附近站查询会带用户坐标，首页每 5 秒一次。`BaseTransitApiClient.nearbyQueryLatLng()` 按 `NearbyLocationPolicy` 把坐标吸附到约 110 米网格后才写进请求参数；**本地算距离、排序仍用调用方给的精确坐标**，所以距离数字和先后顺序不受影响。逆地理反查城市 / 区县同样走这个收敛（只需要百米级精度）。
 
+档位是**用户设置**（「我的 → 出行 → 位置精度」：精确 / 约百米 / 仅城市中心），经 `NearbyLocationGate` 传给所有 ApiClient：ApiClient 每次发请求时读它，改完下一次请求立刻生效，不用重建客户端。DI 里单独建一个 gate 而不是让 ApiClient 直接依赖 `SettingsRepository`，是因为设置仓库本身要经数据源 → Provider → ApiClient 才建得起来，直接依赖会成环。**新接一个数据源时**：构造参数里带上 `nearbyLocationGate` 并传给 `BaseTransitApiClient`，附近站和逆地理的入参用 `nearbyQueryLatLng()` 即可。
+
 `TransitProviderCoordinator.getNearbyStops()` 会在返回前按本地 `distanceMeters` 重排一次——上游是按它收到的网格坐标排的，网格边界上相邻站点可能被排反。
 
 ### 4.3 KMP 跨平台（Android + iOS）

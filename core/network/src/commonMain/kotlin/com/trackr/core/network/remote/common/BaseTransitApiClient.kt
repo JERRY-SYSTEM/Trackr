@@ -23,7 +23,12 @@ import kotlinx.io.IOException
  * 封装 Ktor 请求、响应转 JSON、纯地铁站点过滤、测距与车牌清洗等通用算法。
  */
 abstract class BaseTransitApiClient(
-    protected val httpClient: HttpClient
+    protected val httpClient: HttpClient,
+    /**
+     * 附近站出网坐标的收敛策略（issue #71 隐私门控）。由 DI 传同一个实例给所有客户端，
+     * 用户在设置里改档位后下一次请求立刻生效；不传时按默认档（百米网格）。
+     */
+    private val nearbyLocationGate: NearbyLocationGate? = null
 ) {
 
     /** 一次请求的结果：状态码 + 响应文本 + 去掉 query 的地址（只用于异常信息） */
@@ -51,13 +56,13 @@ abstract class BaseTransitApiClient(
     }
 
     /**
-     * 附近站查询对外暴露的定位精度（隐私门控，见 issue #71）。默认收敛到约 110 米网格。
+     * 附近站查询对外暴露的定位精度（隐私门控，见 issue #71）。默认收敛到约 110 米网格，
+     * 用户可在「我的 → 出行 → 位置精度」里改成精确或仅城市中心（经 [NearbyLocationGate] 传进来）。
      *
-     * 子类或 DI 可按用户设置覆盖。**只影响发出去的参数**：本地的距离计算、排序仍用调用方
-     * 传入的精确坐标，所以站点距离数字与先后顺序不受影响。
+     * **只影响发出去的参数**：本地的距离计算、排序仍用调用方传入的精确坐标，所以站点距离数字与先后顺序不受影响。
      */
-    protected open val nearbyLocationPolicy: NearbyLocationPolicy
-        get() = NearbyLocationPolicy.NEIGHBORHOOD
+    protected val nearbyLocationPolicy: NearbyLocationPolicy
+        get() = nearbyLocationGate?.current ?: NearbyLocationPolicy.DEFAULT
 
     /** 附近站查询要发出去的坐标：按 [nearbyLocationPolicy] 收敛 */
     protected fun nearbyQueryLatLng(wgsLat: Double, wgsLng: Double): Pair<Double, Double> =

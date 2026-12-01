@@ -1,5 +1,6 @@
 package com.trackr.ui.screens.me
 
+import com.trackr.core.domain.math.NearbyLocationPolicy
 import com.trackr.core.domain.platform.BoardingTraceLog
 import com.trackr.core.domain.platform.LocationSource
 import com.trackr.core.model.EngineMode
@@ -250,6 +251,34 @@ class MeViewModelTest {
         testScheduler.advanceUntilIdle()
         assertTrue(settings.autoStopAfterBoarding.value)
         assertTrue(viewModel.uiState.value.autoStopAfterBoarding)
+    }
+
+    @Test
+    fun autoRefreshLocation_switchWritesSetting_andDefaultsOn() = runTest(main.dispatcher) {
+        val viewModel = createViewModel()
+        // issue #71：默认开——首页本来就该自动刷新
+        assertTrue(viewModel.uiState.value.autoRefreshLocation)
+
+        viewModel.onEvent(MeEvent.SetAutoRefreshLocation(false))
+        testScheduler.advanceUntilIdle()
+        assertFalse(settings.autoRefreshLocation.value)
+        assertFalse(viewModel.uiState.value.autoRefreshLocation)
+
+        viewModel.onEvent(MeEvent.SetAutoRefreshLocation(true))
+        testScheduler.advanceUntilIdle()
+        assertTrue(settings.autoRefreshLocation.value)
+        assertTrue(viewModel.uiState.value.autoRefreshLocation)
+    }
+
+    @Test
+    fun nearbyLocationPolicy_defaultsToNeighborhood_andFollowsChoice() = runTest(main.dispatcher) {
+        val viewModel = createViewModel()
+        assertEquals(NearbyLocationPolicy.NEIGHBORHOOD, viewModel.uiState.value.nearbyLocationPolicy)
+
+        viewModel.onEvent(MeEvent.SetNearbyLocationPolicy(NearbyLocationPolicy.PRECISE))
+        testScheduler.advanceUntilIdle()
+        assertEquals(NearbyLocationPolicy.PRECISE, settings.nearbyLocationPolicy.value)
+        assertEquals(NearbyLocationPolicy.PRECISE, viewModel.uiState.value.nearbyLocationPolicy)
     }
 
     @Test

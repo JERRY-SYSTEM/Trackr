@@ -20,6 +20,7 @@ import com.trackr.core.model.TransitSearchResult
 import com.trackr.core.network.json.JSONArray
 import com.trackr.core.network.json.JSONObject
 import com.trackr.core.network.remote.common.BaseTransitApiClient
+import com.trackr.core.network.remote.common.NearbyLocationGate
 import com.trackr.core.network.remote.common.TimetableRules
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
@@ -46,8 +47,10 @@ class ChelaileApiClient(
     /** 墙钟：线路详情的更新时刻、时刻表的「现在」；测试可注入 */
     private val wallClock: Clock = Clock.System,
     /** 单调时钟：逆地理 30 秒复用窗口；测试可注入 */
-    private val monotonicClock: MonotonicClock = ProcessMonotonicClock
-) : BaseTransitApiClient(httpClient) {
+    private val monotonicClock: MonotonicClock = ProcessMonotonicClock,
+    /** 附近站出网坐标的收敛策略（issue #71），和另外两个客户端共用同一个实例 */
+    nearbyLocationGate: NearbyLocationGate? = null
+) : BaseTransitApiClient(httpClient, nearbyLocationGate) {
 
     companion object {
         const val BASE_DOMAIN = "https://web.chelaile.net.cn"

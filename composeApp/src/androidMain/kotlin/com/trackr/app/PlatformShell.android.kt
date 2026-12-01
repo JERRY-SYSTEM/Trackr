@@ -75,6 +75,10 @@ internal actual fun bottomTabIcon(key: ScreenKey): ImageVector = when (key) {
 /**
  * 申请定位与通知权限（原 MainActivity 里那段，原样搬来）。
  * 说明对话框和系统权限弹窗都关掉后才组合 [afterOnboarding]（字号提示放这里，不和它们叠在一起）。
+ *
+ * 这一个对话框同时充当 issue #71 要求的「首次向第三方发坐标前的告知」：写清坐标发给谁
+ * （车来了 / 掌上公交 / 高德）、发多准（默认约百米）、能关（「自动刷新定位」）。
+ * 放在这里而不是每次发请求前弹，是因为它本来就出现在「第一次拿定位」之前，用户看到一次就够。
  */
 @Composable
 internal actual fun PermissionOnboarding(afterOnboarding: @Composable () -> Unit) {
@@ -146,13 +150,15 @@ internal fun LocationPermissionOnboarding(
             },
             title = {
                 Text(
-                    text = "位置信息权限说明",
+                    text = "位置信息使用说明",
                     style = MaterialTheme.typography.titleMedium
                 )
             },
             text = {
                 Text(
-                    text = "为了向您展示附近的公交站点、候车站距离以及途经线路的实时到站动态，追客需要在您使用应用期间获取设备的大致或精准位置信息。\n\n我们承诺：位置信息仅在本地用于附近公交站点匹配，不会用于追踪个人身份或与任何第三方共享。",
+                    text = "为了向你展示附近的公交站点、候车站距离和实时到站，追客需要在使用期间获取设备的大致或精准位置。\n\n" +
+                        "查询附近站点时，会把坐标发给提供公交数据的一方（车来了、掌上公交）和地图服务（高德），用来返回你附近的站点和线路。默认只发精确到约百米的位置，可在「我的 → 出行 → 位置精度」里调整。除此之外不会提供给其他第三方，也不包含账号或身份信息。\n\n" +
+                        "「自动刷新定位」默认开着，会定时刷新附近站点；在「我的 → 出行」里可以关掉，关掉后只在你下拉刷新时更新。",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },

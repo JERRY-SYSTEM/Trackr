@@ -12,6 +12,8 @@ import com.trackr.core.data.repository.FavoritesRepository
 import com.trackr.core.data.repository.PlatformGeocoder
 import com.trackr.core.domain.platform.MonotonicClock
 import com.trackr.core.domain.platform.ProcessMonotonicClock
+import com.trackr.core.domain.math.NearbyLocationPolicy
+import com.trackr.core.network.remote.common.NearbyLocationGate
 import com.trackr.core.model.AlertThreshold
 import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusLineDirection
@@ -65,7 +67,9 @@ class TransitRepository(
     /** 线路详情合并请求的执行作用域；测试可注入 */
     fetchScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     /** 数据源逆地理拿不到城市时的兜底；默认用系统 Geocoder */
-    geocoder: PlatformGeocoder = AndroidGeocoder(context)
+    geocoder: PlatformGeocoder = AndroidGeocoder(context),
+    /** 附近站出网坐标的精度档位（issue #71），和 ApiClient 共用同一个实例 */
+    private val nearbyLocationGate: NearbyLocationGate = NearbyLocationGate()
 ) : ITransitRepository, FavoritesRepository by favoritesRepository {
 
     private val json = Json {
@@ -110,6 +114,17 @@ class TransitRepository(
     override val sortLinesByArrival: StateFlow<Boolean> = _sortLinesByArrival.asStateFlow()
     private val _favoritesCurrentCityOnly = MutableStateFlow(initial.favoritesCurrentCityOnly ?: false)
     override val favoritesCurrentCityOnly: StateFlow<Boolean> = _favoritesCurrentCityOnly.asStateFlow()
+
+    private val _autoRefreshLocation = MutableStateFlow(initial.autoRefreshLocation ?: true)
+    override val autoRefreshLocation: StateFlow<Boolean> = _autoRefreshLocation.asStateFlow()
+
+    /** 唯一来源是 [nearbyLocationGate]：ApiClient 读的是同一个对象，改完下一次请求就生效 */
+    override val nearbyLocationPolicy: StateFlow<NearbyLocationPolicy> = nearbyLocationGate.policy
+
+    init {
+        // 存过的档位灌进 gate（ApiClient 可能先于本仓库建好，靠这一步拿到用户的设置）
+        nearbyLocationGate.update(NearbyLocationPolicy.fromName(initial.nearbyLocationPolicy))
+    }
 
     private val _nearbyStopsCount = MutableStateFlow((initial.nearbyStopsCount ?: 4).coerceIn(1, 16))
     override val nearbyStopsCount: StateFlow<Int> = _nearbyStopsCount.asStateFlow()
@@ -214,6 +229,16 @@ class TransitRepository(
     override fun setFavoritesCurrentCityOnly(enabled: Boolean) {
         _favoritesCurrentCityOnly.value = enabled
         writer.enqueue { store.saveFavoritesCurrentCityOnly(enabled) }
+    }
+
+    override fun setAutoRefreshLocation(enabled: Boolean) {
+        _autoRefreshLocation.value = enabled
+        writer.enqueue { store.saveAutoRefreshLocation(enabled) }
+    }
+
+    override fun setNearbyLocationPolicy(policy: NearbyLocationPolicy) {
+        nearbyLocationGate.update(policy)
+        writer.enqueue { store.saveNearbyLocationPolicy(policy.name) }
     }
 
 

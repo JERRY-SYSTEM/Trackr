@@ -1,6 +1,7 @@
 package com.trackr.core.network.remote.chelaile
 
 import com.trackr.core.domain.math.NearbyLocationPolicy
+import com.trackr.core.network.remote.common.NearbyLocationGate
 import com.trackr.core.network.testing.mockHttpClient
 import com.trackr.core.network.testing.mockResponse
 import kotlinx.coroutines.runBlocking
@@ -42,5 +43,31 @@ class ChelaileNearbyPrivacyTest {
         // 车来了同时读 lat/lng 和 geo_lat/geo_lng，两处都不能带精确值
         assertEquals(gridLat.toString(), queryGeoLat)
         assertTrue(queryLat != preciseLat.toString(), "精确纬度泄露了")
+    }
+
+    /**
+     * 设置里改成「精确」之后，**下一次请求**就要按精确值发（不用重建客户端）；
+     * 再改回「仅城市中心」也一样。这是 [com.trackr.core.network.remote.common.NearbyLocationGate] 的存在意义。
+     */
+    @Test
+    fun policyChange_takesEffectOnNextRequest() = runBlocking {
+        var queryLat: String? = null
+        val gate = NearbyLocationGate()
+        val client = ChelaileApiClient(
+            mockHttpClient { request ->
+                if (request.encodedPath.contains("encryptedHomePage")) {
+                    queryLat = request.queryParameter("lat")
+                }
+                mockResponse(request, """{"nearSts":[]}""")
+            },
+            nearbyLocationGate = gate
+        )
+
+        client.getNearbyStops("450900", preciseLat, preciseLng, limit = 6)
+        assertEquals(NearbyLocationPolicy.snapToGrid(preciseLat, preciseLng).first.toString(), queryLat)
+
+        gate.update(NearbyLocationPolicy.PRECISE)
+        client.getNearbyStops("450900", preciseLat, preciseLng, limit = 6)
+        assertEquals(preciseLat.toString(), queryLat, "改成精确后还在发网格坐标")
     }
 }

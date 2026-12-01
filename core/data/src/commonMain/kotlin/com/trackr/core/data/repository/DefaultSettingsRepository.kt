@@ -3,6 +3,8 @@ package com.trackr.core.data.repository
 import com.trackr.core.data.local.SerialWriter
 import com.trackr.core.data.local.TransitLocalSnapshot
 import com.trackr.core.data.local.TransitLocalStore
+import com.trackr.core.domain.math.NearbyLocationPolicy
+import com.trackr.core.network.remote.common.NearbyLocationGate
 import com.trackr.core.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,7 +16,9 @@ import kotlinx.serialization.encodeToString
 class DefaultSettingsRepository private constructor(
     private val store: TransitLocalStore,
     private val writer: SerialWriter,
-    private val initial: TransitLocalSnapshot
+    private val initial: TransitLocalSnapshot,
+    /** 附近站出网坐标的精度档位（issue #71），和 ApiClient 共用同一个实例 */
+    private val nearbyLocationGate: NearbyLocationGate
 ) : SettingsRepository {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val _selectedCity = MutableStateFlow(loadInitialCity())
@@ -42,6 +46,17 @@ class DefaultSettingsRepository private constructor(
     override val sortLinesByArrival: StateFlow<Boolean> = _sortLinesByArrival.asStateFlow()
     private val _favoritesCurrentCityOnly = MutableStateFlow(initial.favoritesCurrentCityOnly ?: false)
     override val favoritesCurrentCityOnly: StateFlow<Boolean> = _favoritesCurrentCityOnly.asStateFlow()
+
+    private val _autoRefreshLocation = MutableStateFlow(initial.autoRefreshLocation ?: true)
+    override val autoRefreshLocation: StateFlow<Boolean> = _autoRefreshLocation.asStateFlow()
+
+    /** 唯一来源是 [nearbyLocationGate]：ApiClient 读的是同一个对象，改完下一次请求就生效 */
+    override val nearbyLocationPolicy: StateFlow<NearbyLocationPolicy> = nearbyLocationGate.policy
+
+    init {
+        // 存过的档位灌进 gate（ApiClient 可能先于本仓库建好，靠这一步拿到用户的设置）
+        nearbyLocationGate.update(NearbyLocationPolicy.fromName(initial.nearbyLocationPolicy))
+    }
 
     private val _nearbyStopsCount = MutableStateFlow((initial.nearbyStopsCount ?: 4).coerceIn(1, 16))
     override val nearbyStopsCount: StateFlow<Int> = _nearbyStopsCount.asStateFlow()
@@ -127,6 +142,16 @@ class DefaultSettingsRepository private constructor(
         writer.enqueue { store.saveFavoritesCurrentCityOnly(enabled) }
     }
 
+    override fun setAutoRefreshLocation(enabled: Boolean) {
+        _autoRefreshLocation.value = enabled
+        writer.enqueue { store.saveAutoRefreshLocation(enabled) }
+    }
+
+    override fun setNearbyLocationPolicy(policy: NearbyLocationPolicy) {
+        nearbyLocationGate.update(policy)
+        writer.enqueue { store.saveNearbyLocationPolicy(policy.name) }
+    }
+
 
     override fun setAlertThresholdStops(stops: Int) {
         val clamped = stops.coerceIn(AlertThreshold.MIN_STOPS, AlertThreshold.MAX_STOPS)
@@ -192,7 +217,10 @@ class DefaultSettingsRepository private constructor(
     suspend fun flushWrites() = writer.flush()
 
     companion object {
-        suspend fun create(store: TransitLocalStore, writer: SerialWriter) =
-            DefaultSettingsRepository(store, writer, store.load())
+        suspend fun create(
+            store: TransitLocalStore,
+            writer: SerialWriter,
+            nearbyLocationGate: NearbyLocationGate = NearbyLocationGate()
+        ) = DefaultSettingsRepository(store, writer, store.load(), nearbyLocationGate)
     }
 }

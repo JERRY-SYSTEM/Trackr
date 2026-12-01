@@ -64,6 +64,12 @@ object SettingsKeys {
     /** 首页收藏栏仅显示当前城市的收藏（issue #61）；没有 = 关（显示全部城市） */
     val FAVORITES_CURRENT_CITY_ONLY = booleanPreferencesKey("favorites_current_city_only")
 
+    /** 首页自动刷新定位（issue #71）；没有 = 开 */
+    val AUTO_REFRESH_LOCATION = booleanPreferencesKey("auto_refresh_location")
+
+    /** 附近站出网坐标的精度档位（`NearbyLocationPolicy` 的名字，issue #71）；没有或认不出 = 百米网格 */
+    val NEARBY_LOCATION_POLICY = stringPreferencesKey("nearby_location_policy")
+
 
     /** 界面模式（`UiMode` 的名字，第 30 步新加，旧存储没有这个键）；没有或认不出 = 标准版 */
     val UI_MODE = stringPreferencesKey("ui_mode")

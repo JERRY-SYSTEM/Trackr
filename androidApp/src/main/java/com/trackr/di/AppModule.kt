@@ -26,6 +26,7 @@ import com.trackr.core.network.provider.mygolbs.MygolbsTransitProvider
 import com.trackr.core.network.provider.lenz.LenzTransitProvider
 import com.trackr.core.network.remote.amap.AmapTransitApiClient
 import com.trackr.core.network.remote.chelaile.ChelaileApiClient
+import com.trackr.core.network.remote.common.NearbyLocationGate
 import com.trackr.core.network.remote.common.createTrackrHttpClient
 import com.trackr.core.network.remote.mygolbs.MygolbsApiClient
 import com.trackr.core.network.remote.lenz.LenzApiClient
@@ -72,9 +73,12 @@ val AppScopeQualifier = named("app")
 val appModule: Module = module {
     // Ktor（OkHttp 引擎）：总超时 20 秒，连接 12 秒、读 15 秒、写 12 秒，和原来的 OkHttpClient 一样
     single<HttpClient> { createTrackrHttpClient() } onClose { it?.close() }
-    single { ChelaileApiClient(get()) }
-    single { MygolbsApiClient(get()) }
-    single { LenzApiClient(get()) }
+    // 附近站出网坐标的精度档位（issue #71）：设置仓库和三个 ApiClient 共用这一个实例。
+    // 单独建一个是因为设置仓库本身要经数据源 → Provider → ApiClient 才建得起来，直接互相依赖会成环。
+    single { NearbyLocationGate() }
+    single { ChelaileApiClient(get(), nearbyLocationGate = get()) }
+    single { MygolbsApiClient(get(), nearbyLocationGate = get()) }
+    single { LenzApiClient(get(), nearbyLocationGate = get()) }
     single { ChelaileTransitProvider(get()) }
     single { MygolbsTransitProvider(get()) }
     single { LenzTransitProvider(get()) }
@@ -103,7 +107,8 @@ val appModule: Module = module {
             coordinator = get(),
             store = get(),
             favoritesRepository = get(),
-            writeScope = get(AppScopeQualifier)
+            writeScope = get(AppScopeQualifier),
+            nearbyLocationGate = get()
         )
     }
     // 收藏合一（第 14 步）：唯一一份，TransitRepository 和 RouteGroupRepository 都转调它

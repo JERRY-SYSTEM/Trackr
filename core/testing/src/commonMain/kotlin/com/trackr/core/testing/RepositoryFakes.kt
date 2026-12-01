@@ -1,5 +1,6 @@
 package com.trackr.core.testing
 
+import com.trackr.core.domain.math.NearbyLocationPolicy
 import com.trackr.core.model.ThemeColors
 import com.trackr.core.data.repository.FavoritesRepository
 import com.trackr.core.data.repository.LineDetailUpdate
@@ -77,6 +78,12 @@ class FakeSettingsRepository(
     override val sortLinesByArrival: StateFlow<Boolean> = _sortLinesByArrival.asStateFlow()
     private val _favoritesCurrentCityOnly = MutableStateFlow(false)
     override val favoritesCurrentCityOnly: StateFlow<Boolean> = _favoritesCurrentCityOnly.asStateFlow()
+
+    private val _autoRefreshLocation = MutableStateFlow(true)
+    override val autoRefreshLocation: StateFlow<Boolean> = _autoRefreshLocation.asStateFlow()
+
+    private val _nearbyLocationPolicy = MutableStateFlow(NearbyLocationPolicy.DEFAULT)
+    override val nearbyLocationPolicy: StateFlow<NearbyLocationPolicy> = _nearbyLocationPolicy.asStateFlow()
 
     private val _nearbyStopsCount = MutableStateFlow(4)
     override val nearbyStopsCount: StateFlow<Int> = _nearbyStopsCount.asStateFlow()
@@ -159,6 +166,14 @@ class FakeSettingsRepository(
 
     override fun setFavoritesCurrentCityOnly(enabled: Boolean) {
         _favoritesCurrentCityOnly.value = enabled
+    }
+
+    override fun setAutoRefreshLocation(enabled: Boolean) {
+        _autoRefreshLocation.value = enabled
+    }
+
+    override fun setNearbyLocationPolicy(policy: NearbyLocationPolicy) {
+        _nearbyLocationPolicy.value = policy
     }
 
 

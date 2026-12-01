@@ -6,6 +6,7 @@ import com.trackr.core.data.repository.AmapKeyRepository
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.domain.platform.BoardingTraceLog
 import com.trackr.core.domain.platform.LocationSource
+import com.trackr.core.domain.math.NearbyLocationPolicy
 import com.trackr.core.model.EngineMode
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCodeProvider
@@ -44,6 +45,10 @@ data class MeUiState(
     val preferredTransitCode: TransitCodeProvider = TransitCodeProvider.ASK_ALWAYS,
     val showTransitCodeButton: Boolean = true,
     val autoStopAfterBoarding: Boolean = true,
+    /** 首页「自动刷新定位」（issue #71）：关掉后首页不再定时刷新附近站 */
+    val autoRefreshLocation: Boolean = true,
+    /** 附近站发给第三方的坐标精度（issue #71） */
+    val nearbyLocationPolicy: NearbyLocationPolicy = NearbyLocationPolicy.DEFAULT,
     /** 后台定位（「始终允许」）：true = 已开启，false = 未开启，null = 不需要显示（未开自动结束或平台不需要） */
     val backgroundLocationGranted: Boolean? = null,
     val canExportBoardingTrace: Boolean = false,
@@ -70,6 +75,8 @@ sealed interface MeEvent {
     data class SetTransitCode(val provider: TransitCodeProvider) : MeEvent
     data class SetShowTransitCodeButton(val visible: Boolean) : MeEvent
     data class SetAutoStopAfterBoarding(val enabled: Boolean) : MeEvent
+    data class SetAutoRefreshLocation(val enabled: Boolean) : MeEvent
+    data class SetNearbyLocationPolicy(val policy: NearbyLocationPolicy) : MeEvent
     /** 申请「始终允许」后台定位权限（issue #49） */
     data object RequestBackgroundLocation : MeEvent
     /** 把判上车的判定记录交给系统分享面板（issue #49） */
@@ -138,6 +145,8 @@ class MeViewModel(
         .combine(settings.uiMode) { part, mode -> part.copy(elderMode = mode == UiMode.Elder) }
         .combine(settings.railMode) { part, mode -> part.copy(railMode = mode) }
         .combine(settings.themeMode) { part, mode -> part.copy(themeMode = mode) }
+        .combine(settings.autoRefreshLocation) { part, enabled -> part.copy(autoRefreshLocation = enabled) }
+        .combine(settings.nearbyLocationPolicy) { part, policy -> part.copy(nearbyLocationPolicy = policy) }
 
     private val mapKeyStatus = combine(amapKeys.hasMapKey, amapKeys.canShowMap) { has, canShow ->
         amapKeyStatusText(has, canShow)
@@ -156,17 +165,19 @@ class MeViewModel(
         started = SharingStarted.Eagerly,
         initialValue = buildState(
             SettingsPart(
-                settings.engineMode.value,
-                settings.preferredTransitCodeProvider.value,
-                settings.alertThresholdStops.value,
-                settings.isLiveNotificationEnabled.value,
-                settings.showOnLockScreen.value,
-                settings.showTransitCodeButton.value,
-                settings.uiMode.value == UiMode.Elder,
-                settings.railMode.value,
-                settings.autoStopAfterBoarding.value,
-                settings.themeMode.value,
-                settings.voiceAlerts.value
+                engineMode = settings.engineMode.value,
+                transitCode = settings.preferredTransitCodeProvider.value,
+                alertThresholdStops = settings.alertThresholdStops.value,
+                liveNotification = settings.isLiveNotificationEnabled.value,
+                showOnLockScreen = settings.showOnLockScreen.value,
+                showTransitCodeButton = settings.showTransitCodeButton.value,
+                elderMode = settings.uiMode.value == UiMode.Elder,
+                railMode = settings.railMode.value,
+                autoStopAfterBoarding = settings.autoStopAfterBoarding.value,
+                themeMode = settings.themeMode.value,
+                voiceAlerts = settings.voiceAlerts.value,
+                autoRefreshLocation = settings.autoRefreshLocation.value,
+                nearbyLocationPolicy = settings.nearbyLocationPolicy.value
             ),
             reminderRepository.reminders.value,
             PlatformStatus(liveUpdateStatus.value, notificationHealthStatus.value, backgroundLocationGranted.value),
@@ -190,6 +201,8 @@ class MeViewModel(
             is MeEvent.SetAlertThresholdStops -> settings.setAlertThresholdStops(event.stops)
             is MeEvent.SetShowTransitCodeButton -> settings.setShowTransitCodeButton(event.visible)
             is MeEvent.SetAutoStopAfterBoarding -> settings.setAutoStopAfterBoarding(event.enabled)
+            is MeEvent.SetAutoRefreshLocation -> settings.setAutoRefreshLocation(event.enabled)
+            is MeEvent.SetNearbyLocationPolicy -> settings.setNearbyLocationPolicy(event.policy)
             MeEvent.ExportBoardingTrace -> viewModelScope.launch {
                 if (boardingTrace?.share() != true) notices.post(NO_BOARDING_TRACE_MESSAGE)
             }
@@ -238,6 +251,8 @@ class MeViewModel(
         preferredTransitCode = part.transitCode,
         showTransitCodeButton = part.showTransitCodeButton,
         autoStopAfterBoarding = part.autoStopAfterBoarding,
+        autoRefreshLocation = part.autoRefreshLocation,
+        nearbyLocationPolicy = part.nearbyLocationPolicy,
         backgroundLocationGranted = platform.backgroundLocationGranted.takeIf { part.autoStopAfterBoarding },
         canExportBoardingTrace = boardingTrace != null,
         voiceAlerts = part.voiceAlerts,
@@ -275,6 +290,8 @@ class MeViewModel(
         val railMode: RailMode = RailMode.Horizontal,
         val autoStopAfterBoarding: Boolean = true,
         val themeMode: ThemeMode = ThemeMode.System,
-        val voiceAlerts: Boolean = false
+        val voiceAlerts: Boolean = false,
+        val autoRefreshLocation: Boolean = true,
+        val nearbyLocationPolicy: NearbyLocationPolicy = NearbyLocationPolicy.DEFAULT
     )
 }

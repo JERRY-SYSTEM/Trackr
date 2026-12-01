@@ -13,6 +13,7 @@ import com.trackr.core.model.TransitCity
 import com.trackr.core.network.json.JSONArray
 import com.trackr.core.network.json.JSONObject
 import com.trackr.core.network.remote.common.BaseTransitApiClient
+import com.trackr.core.network.remote.common.NearbyLocationGate
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -29,8 +30,10 @@ import kotlin.time.Clock
  * 4. 实时在途车辆位置与状态（TCP CMD 84）
  */
 class LenzApiClient(
-    httpClient: HttpClient
-) : BaseTransitApiClient(httpClient) {
+    httpClient: HttpClient,
+    /** 附近站出网坐标的收敛策略（issue #71），和另外两个客户端共用同一个实例 */
+    nearbyLocationGate: NearbyLocationGate? = null
+) : BaseTransitApiClient(httpClient, nearbyLocationGate) {
 
     companion object {
         const val CITY_INDEX_URL = "http://222.76.217.238:8090/App/MyBus/index.xml"

@@ -62,7 +62,9 @@ internal class IosAppRuntime(val module: Module, val resolveFavorite: (String) -
                         val privateDir = prepareIosPrivateDirectory(root)
                         val store = RoomDataStoreTransitStore(db, createPreferencesDataStore("$root/datastore/trackr_settings.preferences_pb", scope))
                         val writer = SerialWriter(scope)
-                        val settings = DefaultSettingsRepository.create(store, writer)
+                        // 附近站出网坐标的精度档位（issue #71）：设置仓库和三个 ApiClient 共用这一个实例
+                        val locationGate = com.trackr.core.network.remote.common.NearbyLocationGate()
+                        val settings = DefaultSettingsRepository.create(store, writer, locationGate)
                         val history = DefaultSearchHistoryRepository.create(store, writer)
                         val favorites = DefaultFavoritesRepository.create(RoomFavoritesStore(db))
                         val defaults = AmapKeyDefaults(hasAndroidMapSdk = false,
@@ -74,9 +76,9 @@ internal class IosAppRuntime(val module: Module, val resolveFavorite: (String) -
                         )
                         val locationStore = IosUserLocationStore()
                         val coordinator = TransitProviderCoordinator(
-                            ChelaileTransitProvider(ChelaileApiClient(http, monotonicClock = IosMonotonicClock), IosMonotonicClock),
-                            MygolbsTransitProvider(MygolbsApiClient(http, clock = IosMonotonicClock)),
-                            LenzTransitProvider(LenzApiClient(http))
+                            ChelaileTransitProvider(ChelaileApiClient(http, monotonicClock = IosMonotonicClock, nearbyLocationGate = locationGate), IosMonotonicClock),
+                            MygolbsTransitProvider(MygolbsApiClient(http, clock = IosMonotonicClock, nearbyLocationGate = locationGate)),
+                            LenzTransitProvider(LenzApiClient(http, nearbyLocationGate = locationGate))
                         )
                         val tracking = DefaultTrackingRepository(
                             DataStoreTrackingSessionStore(createTrackingSessionDataStore("$privateDir/tracking_session.json", scope)),
