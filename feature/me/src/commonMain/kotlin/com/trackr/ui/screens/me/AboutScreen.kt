@@ -304,7 +304,13 @@ private fun LinkRow(title: String, value: String, badge: String? = null, onClick
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
         if (!badge.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(6.dp))
             // 和到站卡片上的线路号徽章同一套样式（LineBadge）
             Surface(
                 shape = MaterialTheme.shapes.small,
@@ -318,13 +324,7 @@ private fun LinkRow(title: String, value: String, badge: String? = null, onClick
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
         }
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary
-        )
     }
 }
 
