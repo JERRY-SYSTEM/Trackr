@@ -116,9 +116,9 @@ class CountyLevelCityMatchTest {
 
     @Test
     fun resolveCityByLocation_withoutDataSource_matchesCountyFromStandardCatalog() = runTest {
-        val provider = StubGeoProvider(cities = emptyList())
+        val provider = StubGeoProvider(sourceType = DataSourceType.CHELAILE, cities = emptyList())
         val repo = DefaultRealtimeRepository(
-            coordinator = TransitProviderCoordinator(provider),
+            coordinator = TransitProviderCoordinator(mapOf(DataSourceType.CHELAILE to provider)),
             settings = FakeSettingsRepository(),
             favoritesRepository = FakeFavoritesRepository(),
             searchHistory = FakeSearchHistoryRepository(),

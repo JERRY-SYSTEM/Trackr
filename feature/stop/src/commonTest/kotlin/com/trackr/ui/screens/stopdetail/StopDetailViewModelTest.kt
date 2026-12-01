@@ -1047,6 +1047,7 @@ class StopDetailViewModelTest {
             trackingRepository = useRealTracking(),
             trackingController = controller,
             transitCodeLauncher = launcher,
+            externalMapNavigator = mapNavigator,
             enableAutoPolling = false
         )
         testScheduler.runCurrent()
