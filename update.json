@@ -1,0 +1,13 @@
+{
+  "versionCode": 23,
+  "versionName": "0.2.1-zyoux",
+  "minSupportedVersionCode": 1,
+  "changelog": "## 更新内容\n\n在 v0.1.13 内置数据源的基础上，合入 v0.2.0 的 11/27 特性：\n\n- **站点详情**：新增跳转外部地图导航（高德 / 百度 / 腾讯 / geo 兜底）\n- **路线规划**：支持城际公交跨城地点搜索与起终点城市解析\n- **路线详情**：支持按程修改中途及终点下车站\n- **线路详情**：精简最近车辆信息行，距离置前并去掉重复到达时间\n- **单线路判上车**：补齐未上报车辆的沿线补判，修复待确认期误报「车辆均已过站」\n- **城市列表**：内置 GB/T 2260 标准城市表，无数据源时县级城市兜底\n- **更新检测**：移除测试版（beta）通道，只保留正式通道\n\n## 下载说明\n\n- **Android 64 位设备（推荐）**：`trackr-0.2.1-zyoux-arm64-v8a.apk`\n- **Android 32 位设备**：`trackr-0.2.1-zyoux-armeabi-v7a.apk`",
+  "downloadUrl": "https://github.com/ZYouXPro/Trackr/releases/tag/v0.2.1-zyoux",
+  "downloadUrls": {
+    "arm64-v8a": "https://github.com/ZYouXPro/Trackr/releases/download/v0.2.1-zyoux/trackr-0.2.1-zyoux-arm64-v8a.apk",
+    "armeabi-v7a": "https://github.com/ZYouXPro/Trackr/releases/download/v0.2.1-zyoux/trackr-0.2.1-zyoux-armeabi-v7a.apk"
+  },
+  "publishTime": "2026-12-01",
+  "forceUpdate": false
+}
