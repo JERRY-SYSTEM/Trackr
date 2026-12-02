@@ -81,13 +81,15 @@ internal val LightColorScheme: ColorScheme = lightColorScheme(
     onErrorContainer = Color(0xFF410002),
     outline = Color(0xFFC9CFDD),
     outlineVariant = Color(0xFFE3E7F2),
+    // 卡片 = surfaceContainerLowest（纯白），页面 = surfaceContainer（灰一档）。
+    // 这两个语义位由 ColorScheme.withCardSurfaces 绑定，别处不要再改 surfaceBright/background。
     surfaceBright = Color(0xFFFFFFFF),
     surfaceDim = Color(0xFFDFE2EC),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF8F9FD),
-    surfaceContainer = Color(0xFFF3F4FA),
-    surfaceContainerHigh = Color(0xFFEDEEF6),
-    surfaceContainerHighest = Color(0xFFE6E8F2),
+    surfaceContainerLow = Color(0xFFF4F5FB),
+    surfaceContainer = Color(0xFFEDEDF5),
+    surfaceContainerHigh = Color(0xFFE9EBF4),
+    surfaceContainerHighest = Color(0xFFE2E5F0),
 )
 
 /** 标准版配色，深色。 */
@@ -120,13 +122,14 @@ internal val DarkColorScheme: ColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFFFDAD6),
     outline = Color(0xFF3A4050),
     outlineVariant = Color(0xFF262B37),
+    // 深色反过来：页面用最暗的 surfaceContainerLowest，卡片用亮一档的 surfaceContainer
     surfaceBright = Color(0xFF232A36),
     surfaceDim = Color(0xFF0B0D12),
-    surfaceContainerLowest = Color(0xFF0E1118),
-    surfaceContainerLow = Color(0xFF141821),
-    surfaceContainer = Color(0xFF191E28),
-    surfaceContainerHigh = Color(0xFF1E242F),
-    surfaceContainerHighest = Color(0xFF232A36),
+    surfaceContainerLowest = Color(0xFF0B0D12),
+    surfaceContainerLow = Color(0xFF171B24),
+    surfaceContainer = Color(0xFF232A36),
+    surfaceContainerHigh = Color(0xFF2A3240),
+    surfaceContainerHighest = Color(0xFF333C4B),
 )
 
 /**

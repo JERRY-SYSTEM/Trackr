@@ -77,6 +77,9 @@ object TrackrTheme {
     /**
      * 卡片底色：`surfaceBright`。浅色是纯白、深色比背景亮两档——
      * 卡片必须明显「浮」在页面上，这是整套界面的层次基础（KernelSU 也是这么分的）。
+     *
+     * `surfaceBright` 和 `background` 不是算法原值，而是由 [withCardSurfaces] 绑到
+     * `surfaceContainerLowest` / `surfaceContainer` 上的，换种子色也不会塌成同色。
      */
     val cardContainer: Color
         @Composable
@@ -117,7 +120,9 @@ internal interface ThemeTokens {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal object StandardTokens : ThemeTokens {
-    override fun colorScheme(darkTheme: Boolean) = if (darkTheme) DarkColorScheme else LightColorScheme
+    // 静态色板也走同一套「页面/卡片」绑定，跟种子色生成的方案保持一致
+    override fun colorScheme(darkTheme: Boolean) =
+        (if (darkTheme) DarkColorScheme else LightColorScheme).withCardSurfaces(darkTheme)
     override fun colors(darkTheme: Boolean) = if (darkTheme) DarkTrackrColors else LightTrackrColors
     override val typography = StandardTypography
     override val trackrTypography = StandardTrackrTypography

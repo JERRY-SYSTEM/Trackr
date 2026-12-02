@@ -5,6 +5,7 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.trackr.core.model.ThemeColorStyle
 import com.trackr.core.model.UiMode
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,34 @@ class TrackrThemeTest {
         assertEquals(Color(0xFFB7C4FF), c.primary)
         assertEquals(Color(0xFF0B0D12), c.background)
         assertEquals(DarkTrackrColors, c.colors)
+    }
+
+    /**
+     * 回归：种子色生成 / 系统动态取色的方案里，`background`、`surface`、`surfaceBright`
+     * 原本是同一个近白色，卡片压上去直接隐形（线上就是这么翻车的）。
+     * [withCardSurfaces] 之后页面和卡片必须落在容器色阶的两端。
+     */
+    @Test
+    fun generatedScheme_keepsPageAndCardApart() {
+        listOf(ThemeColorStyle.TonalSpot, ThemeColorStyle.Vibrant, ThemeColorStyle.Monochrome).forEach { style ->
+            listOf(false, true).forEach { dark ->
+                val s = generatedThemeColorScheme(Color(0xFF2B5BE3), style, dark = dark)
+                val ratio = contrastRatio(s.surfaceBright, s.background)
+                assertTrue(
+                    "$style dark=$dark：卡片和页面几乎同色（bg=${s.background} card=${s.surfaceBright}，对比 ${"%.3f".format(ratio)}）",
+                    ratio > 1.12f,
+                )
+            }
+        }
+    }
+
+    /** WCAG 对比度：(亮的 + 0.05) / (暗的 + 0.05)，同色时为 1.0 */
+    private fun contrastRatio(a: Color, b: Color): Float {
+        val la = a.luminance()
+        val lb = b.luminance()
+        val hi = maxOf(la, lb)
+        val lo = minOf(la, lb)
+        return (hi + 0.05f) / (lo + 0.05f)
     }
 
     @Test

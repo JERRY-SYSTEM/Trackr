@@ -3,6 +3,7 @@
 package com.trackr.ui.screens.me
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,12 +23,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
@@ -645,23 +646,49 @@ private fun <T> DropdownSettingRow(
         Box(modifier = Modifier.offset { IntOffset(tap.x.roundToInt(), tap.y.roundToInt()) }) {
             DropdownMenu(
                 expanded = expanded,
-                onDismissRequest = { expanded = false }
+                onDismissRequest = { expanded = false },
+                // 菜单必须明确「浮」在页面上：页面和卡片都是浅色，靠白底 + 阴影 + 细描边分层次。
+                // 默认的 surfaceContainer 跟页面同色，会和背景糊成一片。
+                shape = RoundedCornerShape(16.dp),
+                containerColor = TrackrTheme.cardContainer,
+                tonalElevation = 0.dp,
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 options.forEachIndexed { index, option ->
-                    SelectableDropdownMenuItem(
-                        text = { Text(label(option)) },
-                        selected = option == selected,
+                    val isSelected = option == selected
+                    // 选中项用 secondaryContainer 圆角块 + 勾（跟首页 chip 同一套颜色）。
+                    // 不用 SelectableDropdownMenuItem：它的选中底是 tertiaryContainer 的胶囊，
+                    // 跟蓝主题不搭，也和方块菜单「黏」在一起。
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = label(option),
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        },
                         onClick = {
                             expanded = false
-                            if (option != selected) onSelect(option)
+                            if (!isSelected) onSelect(option)
                         },
-                        shapes = MenuDefaults.itemShape(index = index, count = options.size),
-                        selectedLeadingIcon = {
-                            Icon(
-                                imageVector = TrackrIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .background(
+                                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                shape = RoundedCornerShape(12.dp),
+                            ),
+                        leadingIcon = {
+                            // 没选中也占住图标位，选项文字才不会左右跳
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = TrackrIcons.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            } else {
+                                Spacer(Modifier.size(20.dp))
+                            }
                         },
                     )
                 }
