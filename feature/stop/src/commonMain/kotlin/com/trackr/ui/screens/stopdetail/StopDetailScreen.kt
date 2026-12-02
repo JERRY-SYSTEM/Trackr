@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -42,14 +45,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
@@ -63,7 +69,9 @@ import com.trackr.core.designsystem.resources.action_favorite
 import com.trackr.core.designsystem.resources.action_retry
 import com.trackr.core.designsystem.resources.action_unfavorite
 import com.trackr.core.designsystem.resources.transit_code
+import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.eta
 import com.trackr.core.domain.arrival.ArrivalDisplay
 import com.trackr.core.domain.arrival.ArrivalTone
 import com.trackr.feature.stop.resources.Res as StopRes
@@ -190,6 +198,7 @@ private fun StopDetailTopBar(state: StopDetailUiState, watch: WatchTogetherUi?, 
         watch != null -> state.stopName to stringResource(StopRes.string.stop_watch_count, watch.lineCount)
         else -> state.stopName to state.subtitle
     }
+    // Expressive 顶栏：标题 + 副标题是 M3 的官方「两行标题」形态，比在标题里套 Column 更稳
     TopAppBar(
         title = {
             Column {
@@ -210,6 +219,10 @@ private fun StopDetailTopBar(state: StopDetailUiState, watch: WatchTogetherUi?, 
                 }
             }
         },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
         navigationIcon = {
             if (state.selecting) {
                 IconButton(onClick = { onEvent(StopDetailEvent.CancelSelecting) }) {
@@ -263,7 +276,14 @@ object StopDetailTags {
 private fun StopDetailBottomBar(state: StopDetailUiState, watch: WatchTogetherUi?, onEvent: (StopDetailEvent) -> Unit) {
     // 没有站点数据时不放按钮（选线、一起等都没得选）
     if (state.stops.isEmpty() && watch == null) return
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -403,7 +423,8 @@ private fun PlatformChips(labels: List<String>, selected: Int, onEvent: (StopDet
             FilterChip(
                 selected = index == selected,
                 onClick = { onEvent(StopDetailEvent.SelectPlatform(index)) },
-                label = { Text(label) }
+                label = { Text(label) },
+                shape = TrackrShape.pill,
             )
         }
     }
@@ -430,8 +451,8 @@ private fun StopLineRow(
         ({ onEvent(StopDetailEvent.StartSelectingWith(row.key)) })
     }
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(24.dp),
+        color = TrackrTheme.cardContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -561,22 +582,32 @@ private fun LazyListScope.watchHeader(watch: WatchTogetherUi, onEvent: (StopDeta
 @Composable
 private fun HeroCard(kicker: String, big: String, unit: String?, detail: String) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Text(kicker, style = MaterialTheme.typography.labelLarge)
-            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
-                Text(big, style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold))
-                if (unit != null) {
-                    Spacer(Modifier.width(4.dp))
-                    Text(unit, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 6.dp))
+        Box {
+            // 装饰：右上角探出的大圆
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 56.dp, y = (-64).dp)
+                    .size(160.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape)
+            )
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(kicker, style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
+                    Text(big, style = MaterialTheme.typography.eta)
+                    if (unit != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(unit, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
+                    }
                 }
-            }
-            if (detail.isNotBlank()) {
-                Text(detail, style = MaterialTheme.typography.bodyMedium)
+                if (detail.isNotBlank()) {
+                    Text(detail, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }
@@ -586,17 +617,18 @@ private fun HeroCard(kicker: String, big: String, unit: String?, detail: String)
 internal fun LineBadge(name: String, modifier: Modifier = Modifier) {
     if (name.isBlank()) return
     Surface(
-        shape = MaterialTheme.shapes.small,
+        shape = TrackrShape.pill,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = modifier
     ) {
         Text(
             text = name,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(min = 40.dp).padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.widthIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 4.dp),
+            textAlign = TextAlign.Center,
         )
     }
 }

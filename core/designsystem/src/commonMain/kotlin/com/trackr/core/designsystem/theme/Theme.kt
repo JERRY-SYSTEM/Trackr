@@ -5,6 +5,7 @@ import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -16,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import com.trackr.core.model.ThemeMode
 import com.trackr.core.model.ThemeColors
 import com.trackr.core.model.UiMode
@@ -72,6 +74,19 @@ fun TrackrTheme(
 
 /** 主题里 M3 之外的 Token 读取入口。 */
 object TrackrTheme {
+    /**
+     * 卡片底色：浅色用 `surfaceContainerLowest`（纯白），深色用 `surfaceContainerHigh`。
+     * 深色里 `surfaceContainerLowest` 和 background 同色，卡片会「消失」——所以不能直接用 M3 的角色。
+     */
+    val cardContainer: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (LocalDarkTheme.current) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        }
+
     val isDark: Boolean
         @Composable
         @ReadOnlyComposable

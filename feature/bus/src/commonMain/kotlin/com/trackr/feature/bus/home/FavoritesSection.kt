@@ -1,7 +1,13 @@
 package com.trackr.feature.bus.home
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -37,6 +44,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -49,6 +57,7 @@ import com.trackr.core.designsystem.resources.action_edit
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_place
+import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.groupAccentColor
 import com.trackr.core.designsystem.theme.item
@@ -294,6 +303,7 @@ private fun GroupChips(state: BusHomeUiState, onSelect: (String?) -> Unit) {
             selected = state.selectedGroupId == null,
             onClick = { onSelect(null) },
             label = { Text(stringResource(BusRes.string.bus_favorites_all)) },
+            shape = TrackrShape.pill,
             modifier = Modifier.testTag(BusHomeTags.groupChip(null))
         )
         state.favoriteGroups.forEach { group ->
@@ -301,6 +311,7 @@ private fun GroupChips(state: BusHomeUiState, onSelect: (String?) -> Unit) {
                 selected = state.selectedGroupId == group.id,
                 onClick = { onSelect(group.id) },
                 label = { Text(group.name) },
+                shape = TrackrShape.pill,
                 // 设了颜色的分组前面一个色点，和下面卡片左边的色条对得上
                 leadingIcon = group.color?.let { color ->
                     {
@@ -461,7 +472,7 @@ private val GroupDotSize = 10.dp
 private val AccentStripeWidth = 4.dp
 
 /**
- * 一行一张卡（圆角 16，页面左右 12）。
+ * 一行一张卡（Expressive：圆角 28、按下收角缩放，见 [ExpressiveCard] 同款手感）。
  * @param accent 收藏所在分组的颜色（issue #38）：卡片左边画一条色条（跟着圆角裁），null 不画
  */
 @Composable
@@ -472,14 +483,30 @@ internal fun RowCard(
     content: @Composable RowScope.() -> Unit
 ) {
     val dimens = TrackrTheme.dimens
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val radius by animateDpAsState(
+        targetValue = if (pressed) 22.dp else 28.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "rowCardRadius",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "rowCardScale",
+    )
     Surface(
         onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(radius),
+        color = TrackrTheme.cardContainer,
+        interactionSource = interactionSource,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = dimens.screenPadding)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .testTag(testTag)
     ) {
         Row(
@@ -500,15 +527,25 @@ internal fun RowCard(
     }
 }
 
-/** 空状态一句话（v3） */
+/** 空状态一句话：浅色容器里居中，比一行裸文字更有「这里还没内容」的体量感 */
 @Composable
 internal fun EmptyHint(text: String, action: (@Composable () -> Unit)? = null) {
-    Column(
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TrackrTheme.dimens.screenPadding + 4.dp, vertical = TrackrTheme.dimens.spaceS)
+            .padding(horizontal = TrackrTheme.dimens.screenPadding)
     ) {
-        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        action?.invoke()
+        Column(
+            modifier = Modifier.padding(horizontal = TrackrTheme.dimens.cardPadding, vertical = TrackrTheme.dimens.spaceL)
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            action?.invoke()
+        }
     }
 }

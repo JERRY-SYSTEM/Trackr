@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -19,12 +19,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.component.ExpressiveCard
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_chevron_right
+import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.designsystem.theme.item
 import com.trackr.feature.bus.resources.Res as BusRes
 import com.trackr.feature.bus.resources.bus_city_lines_count
 import com.trackr.feature.bus.resources.bus_city_lines_title
@@ -40,19 +43,18 @@ internal fun LazyListScope.cityLinesSection(state: BusHomeUiState, onEvent: (Bus
 
     item(key = "city_lines_header", contentType = "section_header") {
         SectionHeader(
-            title = stringResource(BusRes.string.bus_city_lines_title) +
-                " · " + stringResource(BusRes.string.bus_city_lines_count, state.cityLines.size)
+            title = stringResource(BusRes.string.bus_city_lines_title),
+            count = if (state.cityLines.isEmpty()) {
+                null
+            } else {
+                stringResource(BusRes.string.bus_city_lines_count, state.cityLines.size)
+            },
         )
     }
 
     if (state.cityLines.isEmpty()) {
         item(key = "city_lines_loading", contentType = "loading") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) { CircularProgressIndicator(strokeWidth = 3.dp) }
+            LoadingPlaceholder()
         }
         return
     }
@@ -69,25 +71,27 @@ internal fun LazyListScope.cityLinesSection(state: BusHomeUiState, onEvent: (Bus
 @Composable
 private fun CityLineRow(line: CityLineUi, onClick: () -> Unit) {
     val dimens = TrackrTheme.dimens
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+    ExpressiveCard(
+        onClick = onClick,
+        containerColor = TrackrTheme.cardContainer,
+        cornerRadius = 24.dp,
+        pressedCornerRadius = 18.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = dimens.screenPadding)
+            .testTag(BusHomeTags.cityLine(line.key)),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = dimens.cardPadding, vertical = dimens.spaceM),
+                .padding(start = dimens.cardPadding, end = dimens.spaceM, top = dimens.spaceM, bottom = dimens.spaceM),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = line.lineName,
-                    style = MaterialTheme.typography.item,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -106,13 +110,21 @@ private fun CityLineRow(line: CityLineUi, onClick: () -> Unit) {
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = vectorResource(Res.drawable.ic_chevron_right),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(modifier = Modifier.width(dimens.spaceS))
+            Surface(
+                shape = TrackrShape.pill,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
     }
 }
-

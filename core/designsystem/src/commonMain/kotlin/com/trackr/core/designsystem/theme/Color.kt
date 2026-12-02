@@ -8,7 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * 设计稿 v3 的语义色（docs/design/redesign_v3.html 「颜色」一节）。
+ * 语义色（业务专用，M3 的 ColorScheme 放不下）。
  * 只有 5 个有意思的颜色：蓝 = 可点 / 品牌（`colorScheme.primary`）；绿 [go] = 车快到了；
  * 橙 [warn] = 今天坐不上了；红（`colorScheme.error`）= 结束和删除；灰 [walk] = 已过站、步行。
  * 通过 `TrackrTheme.colors` 读取，随深浅色切换。
@@ -28,105 +28,110 @@ data class TrackrColors(
 val LocalTrackrColors = staticCompositionLocalOf { LightTrackrColors }
 
 internal val LightTrackrColors = TrackrColors(
-    go = Color(0xFF12924F),            // --go
-    goContainer = Color(0xFFDDF5E7),   // --go-c
-    warn = Color(0xFFB45F00),          // --warn
-    warnContainer = Color(0xFFFFEBCC), // --warn-c
-    walk = Color(0xFF8A929D),          // --text3
+    go = Color(0xFF0B8A4E),            // --go
+    goContainer = Color(0xFFCFF5DF),   // --go-c
+    warn = Color(0xFFA85A00),          // --warn
+    warnContainer = Color(0xFFFFE7C2), // --warn-c
+    walk = Color(0xFF8A93A3),          // --text3
 )
 
 internal val DarkTrackrColors = TrackrColors(
-    go = Color(0xFF4CD38A),
-    goContainer = Color(0xFF13361F),
-    warn = Color(0xFFFFB547),
+    go = Color(0xFF52D98C),
+    goContainer = Color(0xFF0F3520),
+    warn = Color(0xFFFFB868),
     warnContainer = Color(0xFF3D2A00),
-    walk = Color(0xFF6B7380),
+    walk = Color(0xFF77808F),
 )
 
 /**
- * v3 蓝 `#1F5FD6`，浅色。不用动态取色。
- * secondary / tertiary 也用蓝：v3 只有一个品牌色（chip 选中、底栏指示器等 M3 组件读 secondaryContainer）。
+ * 标准版配色 —— M3 Expressive 色板。
+ *
+ * 三色结构：主色蓝（品牌 / 可点）、次色紫罗兰（选中态、chip、导航指示器）、第三色青绿（点缀 / 装饰）。
+ * 面（surface）按 `surfaceContainer*` 分成五级，页面用低一级、卡片用 `lowest`，靠层级而不是描边分层；
+ * 大圆角 + 大面积色块才有 Expressive 的份量感。
+ *
+ * 不用系统动态取色（设置里可以自己选种子色，见 ThemeColorScheme）。
  */
 internal val LightColorScheme: ColorScheme = lightColorScheme(
-    primary = Color(0xFF1F5FD6),
+    primary = Color(0xFF2B5BE3),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDCE6FF),
-    onPrimaryContainer = Color(0xFF0A2A6B),
-    inversePrimary = Color(0xFF8AB0FF),
-    secondary = Color(0xFF1F5FD6),
+    primaryContainer = Color(0xFFDCE4FF),
+    onPrimaryContainer = Color(0xFF00174B),
+    inversePrimary = Color(0xFFB4C5FF),
+    secondary = Color(0xFF5A4FD1),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFDCE6FF),
-    onSecondaryContainer = Color(0xFF0A2A6B),
-    tertiary = Color(0xFF1F5FD6),
+    secondaryContainer = Color(0xFFE5E0FF),
+    onSecondaryContainer = Color(0xFF1A0F63),
+    tertiary = Color(0xFF00696E),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFDCE6FF),
-    onTertiaryContainer = Color(0xFF0A2A6B),
-    background = Color(0xFFF5F6F8),
-    onBackground = Color(0xFF15181D),
+    tertiaryContainer = Color(0xFFB4ECEF),
+    onTertiaryContainer = Color(0xFF002022),
+    background = Color(0xFFF5F7FC),
+    onBackground = Color(0xFF151A22),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF15181D),
-    surfaceVariant = Color(0xFFEDF0F4),
-    onSurfaceVariant = Color(0xFF5B6470),
-    surfaceTint = Color(0xFF1F5FD6),
-    inverseSurface = Color(0xFF2A2F36),
-    inverseOnSurface = Color(0xFFEFF1F4),
-    error = Color(0xFFD93025),
+    onSurface = Color(0xFF151A22),
+    surfaceVariant = Color(0xFFE6EAF4),
+    onSurfaceVariant = Color(0xFF586072),
+    surfaceTint = Color(0xFF2B5BE3),
+    inverseSurface = Color(0xFF2B2F38),
+    inverseOnSurface = Color(0xFFF1F2F7),
+    error = Color(0xFFC62828),
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFDE3E1),
-    onErrorContainer = Color(0xFF8C1D18),
-    outline = Color(0xFFD6DBE2),
-    outlineVariant = Color(0xFFEDF0F4),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+    outline = Color(0xFFC9CFDD),
+    outlineVariant = Color(0xFFE3E7F2),
     surfaceBright = Color(0xFFFFFFFF),
-    surfaceDim = Color(0xFFE4E7EC),
+    surfaceDim = Color(0xFFDDE2EE),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFFFFF),
-    surfaceContainer = Color(0xFFFFFFFF),
-    surfaceContainerHigh = Color(0xFFF2F4F7),
-    surfaceContainerHighest = Color(0xFFEDF0F4),
+    surfaceContainerLow = Color(0xFFFAFBFF),
+    surfaceContainer = Color(0xFFF2F4FB),
+    surfaceContainerHigh = Color(0xFFECEEF8),
+    surfaceContainerHighest = Color(0xFFE5E8F4),
 )
 
-/** v3 蓝，深色。 */
+/** 标准版配色，深色。 */
 internal val DarkColorScheme: ColorScheme = darkColorScheme(
-    primary = Color(0xFF8AB0FF),
-    onPrimary = Color(0xFF082561),
-    primaryContainer = Color(0xFF1D3B80),
-    onPrimaryContainer = Color(0xFFDCE6FF),
-    inversePrimary = Color(0xFF1F5FD6),
-    secondary = Color(0xFF8AB0FF),
-    onSecondary = Color(0xFF082561),
-    secondaryContainer = Color(0xFF1D3B80),
-    onSecondaryContainer = Color(0xFFDCE6FF),
-    tertiary = Color(0xFF8AB0FF),
-    onTertiary = Color(0xFF082561),
-    tertiaryContainer = Color(0xFF1D3B80),
-    onTertiaryContainer = Color(0xFFDCE6FF),
-    background = Color(0xFF0F1115),
-    onBackground = Color(0xFFE7EAEE),
-    surface = Color(0xFF181B21),
-    onSurface = Color(0xFFE7EAEE),
-    surfaceVariant = Color(0xFF22262E),
-    onSurfaceVariant = Color(0xFF9AA3AF),
-    surfaceTint = Color(0xFF8AB0FF),
-    inverseSurface = Color(0xFFE7EAEE),
-    inverseOnSurface = Color(0xFF181B21),
-    error = Color(0xFFFF8A80),
-    onError = Color(0xFF4A1612),
-    errorContainer = Color(0xFF4A1612),
+    primary = Color(0xFFB7C4FF),
+    onPrimary = Color(0xFF00227A),
+    primaryContainer = Color(0xFF1B3FA8),
+    onPrimaryContainer = Color(0xFFDCE4FF),
+    inversePrimary = Color(0xFF2B5BE3),
+    secondary = Color(0xFFC8C2FF),
+    onSecondary = Color(0xFF2B1F86),
+    secondaryContainer = Color(0xFF3E3699),
+    onSecondaryContainer = Color(0xFFE5E0FF),
+    tertiary = Color(0xFF83D6DC),
+    onTertiary = Color(0xFF00363A),
+    tertiaryContainer = Color(0xFF00505A),
+    onTertiaryContainer = Color(0xFFB4ECEF),
+    background = Color(0xFF0C0F16),
+    onBackground = Color(0xFFE6E8F0),
+    surface = Color(0xFF12151D),
+    onSurface = Color(0xFFE6E8F0),
+    surfaceVariant = Color(0xFF262B37),
+    onSurfaceVariant = Color(0xFFA6ADBE),
+    surfaceTint = Color(0xFFB7C4FF),
+    inverseSurface = Color(0xFFE6E8F0),
+    inverseOnSurface = Color(0xFF12151D),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
-    outline = Color(0xFF343A44),
-    outlineVariant = Color(0xFF22262E),
-    surfaceBright = Color(0xFF2A2E36),
-    surfaceDim = Color(0xFF0F1115),
-    surfaceContainerLowest = Color(0xFF0F1115),
-    surfaceContainerLow = Color(0xFF181B21),
-    surfaceContainer = Color(0xFF181B21),
-    surfaceContainerHigh = Color(0xFF1D2027),
-    surfaceContainerHighest = Color(0xFF22262E),
+    outline = Color(0xFF3A4050),
+    outlineVariant = Color(0xFF262B37),
+    surfaceBright = Color(0xFF272D3A),
+    surfaceDim = Color(0xFF0C0F16),
+    surfaceContainerLowest = Color(0xFF0C0F16),
+    surfaceContainerLow = Color(0xFF12151D),
+    surfaceContainer = Color(0xFF181C25),
+    surfaceContainerHigh = Color(0xFF1F242F),
+    surfaceContainerHighest = Color(0xFF272D3A),
 )
 
 /**
  * 数据源标识专属色彩体系
- * 车来了（绿色调）、掌上公交（橙色调）、掌上出行（蓝色调）
+ * 来乐数据（绿色调）、恭交数据（橙色调）、初心数据（蓝色调）
  */
 val DataSourceChelaileContainer = Color(0xFFE8F5E9)
 val DataSourceChelaileContent = Color(0xFF2E7D32)

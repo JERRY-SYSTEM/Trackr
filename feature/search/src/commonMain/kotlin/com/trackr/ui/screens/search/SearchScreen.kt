@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.text.KeyboardActions
@@ -39,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
@@ -72,7 +75,9 @@ import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_close
 import com.trackr.core.designsystem.resources.ic_search
+import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.kicker
 import com.trackr.core.designsystem.theme.item
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.NearbyStop
@@ -206,6 +211,12 @@ private fun SearchTopBar(
                 },
                 singleLine = true,
                 shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = Color.Transparent,
+                ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onEvent(SearchEvent.Submit) }),
                 leadingIcon = {
@@ -299,12 +310,12 @@ private fun SearchHistoryView(
 @Composable
 private fun HistoryChip(word: String, onClick: () -> Unit, onRemove: () -> Unit) {
     val dimens = TrackrTheme.dimens
-    val shape = MaterialTheme.shapes.small
+    val shape = TrackrShape.pill
     Row(
         modifier = Modifier
-            .height(32.dp)
+            .height(36.dp)
             .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -373,10 +384,11 @@ private fun SearchResultList(
 @Composable
 private fun SectionHeader(title: String) {
     val dimens = TrackrTheme.dimens
+    // 分组名用 kicker：11sp 粗体 + 字距，跟设置页的分组标题同一套语言
     Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.kicker,
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = dimens.spaceXs, top = dimens.spaceL, bottom = dimens.spaceS)
     )
 }
@@ -413,12 +425,12 @@ private fun ResultRow(
     content: @Composable RowScope.() -> Unit
 ) {
     val dimens = TrackrTheme.dimens
-    val shape = rowShape(MaterialTheme.shapes.medium, position)
+    val shape = rowShape(RoundedCornerShape(24.dp), position)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer, shape)
+            .background(TrackrTheme.cardContainer, shape)
     ) {
         if (position == RowPosition.Middle || position == RowPosition.Last) {
             HorizontalDivider(

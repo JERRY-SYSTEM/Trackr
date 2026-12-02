@@ -54,20 +54,20 @@ class TrackrThemeTest {
     }
 
     @Test
-    fun light_usesV3BlueAndSemanticColors() {
+    fun light_usesExpressivePaletteAndSemanticColors() {
         val c = capture(darkTheme = false)
-        assertEquals(Color(0xFF1F5FD6), c.primary)
-        assertEquals(Color(0xFFF5F6F8), c.background)
+        assertEquals(Color(0xFF2B5BE3), c.primary)
+        assertEquals(Color(0xFFF5F7FC), c.background)
         assertEquals(LightTrackrColors, c.colors)
-        assertEquals(Color(0xFF12924F), c.colors!!.go)
-        assertEquals(Color(0xFFB45F00), c.colors!!.warn)
+        assertEquals(Color(0xFF0B8A4E), c.colors!!.go)
+        assertEquals(Color(0xFFA85A00), c.colors!!.warn)
     }
 
     @Test
-    fun dark_usesV3DarkPalette() {
+    fun dark_usesExpressiveDarkPalette() {
         val c = capture(darkTheme = true)
-        assertEquals(Color(0xFF8AB0FF), c.primary)
-        assertEquals(Color(0xFF0F1115), c.background)
+        assertEquals(Color(0xFFB7C4FF), c.primary)
+        assertEquals(Color(0xFF0C0F16), c.background)
         assertEquals(DarkTrackrColors, c.colors)
     }
 
@@ -90,7 +90,7 @@ class TrackrThemeTest {
     }
 
     @Test
-    fun typographyShapesDimens_matchV3() {
+    fun typographyShapesDimens_matchExpressive() {
         var etaSize = 0.sp
         var itemSize = 0.sp
         var dimens: TrackrDimens? = null
@@ -106,15 +106,15 @@ class TrackrThemeTest {
             }
         }
         composeTestRule.waitForIdle()
-        assertEquals(40.sp, etaSize)
+        assertEquals(52.sp, etaSize)
         assertEquals(15.sp, itemSize)
         assertEquals("tnum", StandardTrackrTypography.eta.fontFeatureSettings)
-        assertEquals(12.dp, dimens!!.screenPadding)
+        assertEquals(16.dp, dimens!!.screenPadding)
         assertEquals(48.dp, minTouch)
         assertEquals(UiMode.Standard, mode)
-        assertEquals(StandardShapes.small, RoundedCornerShape(8.dp))
-        assertEquals(StandardShapes.medium, RoundedCornerShape(16.dp))
-        assertEquals(StandardShapes.extraLarge, RoundedCornerShape(28.dp))
+        assertEquals(StandardShapes.small, RoundedCornerShape(12.dp))
+        assertEquals(StandardShapes.medium, RoundedCornerShape(20.dp))
+        assertEquals(StandardShapes.extraLarge, RoundedCornerShape(32.dp))
     }
 
     @Test

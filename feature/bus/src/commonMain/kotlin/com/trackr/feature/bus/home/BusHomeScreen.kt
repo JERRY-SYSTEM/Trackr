@@ -1,5 +1,6 @@
 package com.trackr.feature.bus.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,13 +11,13 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
@@ -48,6 +49,8 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_my_location
 import com.trackr.core.designsystem.resources.ic_search
+import com.trackr.core.designsystem.component.SectionTitle
+import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.feature.bus.citypicker.CityPickerBottomSheet
 import com.trackr.feature.bus.resources.Res as BusRes
@@ -84,11 +87,12 @@ internal object BusHomeTags {
     /** 卡片左边的分组色条，[cardTag] 是那张卡的 testTag */
     fun accentStripe(cardTag: String) = "${cardTag}_accent"
     fun nearbyStop(key: String) = "bus_home_nearby_$key"
+    fun cityLine(key: String) = "bus_home_city_line_$key"
 }
 
 /**
- * v3 公交首页（无状态）：顶栏城市名、搜索、追踪卡、收藏（车和路线一个列表 + 分组 chips）、附近 6 个站，
- * 右下角「乘车码」悬浮按钮（往下滑缩小、往上滑展开）。下拉刷新。
+ * 公交首页（无状态）：Expressive 大标题城市名、搜索条、追踪 Hero 卡、
+ * 收藏（车和路线一个列表 + 分组 chips）、附近站，右下角「乘车码」悬浮按钮（往下滑缩小、往上滑展开）。下拉刷新。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -222,7 +226,7 @@ fun BusHomeScreen(
     }
 }
 
-/** 顶栏：大标题是城市名（v3），点它换城市；和「我的」页一样滚动收起成一条 */
+/** 顶栏：大标题是城市名，点它换城市；往下滑收成一条（M3 Expressive 大标题的折叠行为） */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BusHomeTopBar(
@@ -234,54 +238,77 @@ private fun BusHomeTopBar(
         title = {
             Surface(
                 onClick = onCityClick,
-                shape = CircleShape,
+                shape = TrackrShape.pill,
                 // 透明底：展开 / 收起时都让标题栏自己的底色透出来，只保留点击涟漪
                 color = Color.Transparent,
                 modifier = Modifier.testTag(BusHomeTags.CITY_TITLE)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(vertical = 4.dp)
+                    modifier = Modifier.padding(end = 6.dp)
                 ) {
-                    Text(text = cityName, fontWeight = FontWeight.Bold)
-                    Icon(
-                        imageVector = vectorResource(Res.drawable.ic_arrow_drop_down),
-                        contentDescription = stringResource(BusRes.string.bus_home_switch_city)
+                    Text(
+                        text = cityName,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, TrackrShape.pill),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = vectorResource(Res.drawable.ic_arrow_drop_down),
+                            contentDescription = stringResource(BusRes.string.bus_home_switch_city),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         },
+        expandedHeight = 132.dp,
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.background,
             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
         )
     )
 }
 
+/**
+ * 搜索入口：Expressive 搜索条 —— 56dp 高的胶囊、`surfaceContainerHigh` 底、左侧品牌色放大镜。
+ * 不用真输入框（点开才是搜索页），只做「看起来可以输入」的容器。
+ */
 @Composable
 private fun SearchEntry(onClick: () -> Unit) {
     val dimens = TrackrTheme.dimens
     Surface(
         onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = TrackrShape.pill,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = dimens.screenPadding)
             .testTag(BusHomeTags.SEARCH)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = dimens.spaceL, vertical = dimens.spaceM),
+            modifier = Modifier
+                .heightIn(min = 56.dp)
+                .padding(horizontal = dimens.spaceL, vertical = dimens.spaceM),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_search),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
             )
-            Spacer(modifier = Modifier.width(dimens.spaceS))
+            Spacer(modifier = Modifier.width(dimens.spaceM))
             Text(
                 text = stringResource(BusRes.string.bus_home_search_hint),
                 style = MaterialTheme.typography.bodyLarge,
@@ -295,49 +322,58 @@ private fun SearchEntry(onClick: () -> Unit) {
 @Composable
 private fun LocationHint(issue: LocationIssue, onEvent: (BusHomeEvent) -> Unit) {
     val dimens = TrackrTheme.dimens
-    Row(
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = TrackrTheme.colors.warnContainer,
+        contentColor = TrackrTheme.colors.warn,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = dimens.screenPadding),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = dimens.screenPadding)
     ) {
-        Icon(
-            imageVector = vectorResource(Res.drawable.ic_my_location),
-            contentDescription = null,
-            tint = TrackrTheme.colors.warn,
-            modifier = Modifier.size(16.dp)
-        )
-        Spacer(modifier = Modifier.width(dimens.spaceS))
-        Text(
-            text = stringResource(issue.messageRes),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        TextButton(onClick = { onEvent(issue.actionEvent) }) { Text(stringResource(issue.actionRes)) }
+        Row(
+            modifier = Modifier.padding(start = dimens.spaceL, end = dimens.spaceS, top = dimens.spaceS, bottom = dimens.spaceS),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = vectorResource(Res.drawable.ic_my_location),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(dimens.spaceS))
+            Text(
+                text = stringResource(issue.messageRes),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { onEvent(issue.actionEvent) }) {
+                Text(stringResource(issue.actionRes), color = TrackrTheme.colors.warn, style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 }
 
-/** 区块标题（「收藏」「附近」），右边可以放一个文字按钮 */
+/** 区块标题（「收藏」「附近」）：Expressive 22sp 粗体 + 可选数量胶囊 + 行尾操作 */
 @Composable
 internal fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
+    count: String? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
-    Box(
+    SectionTitle(
+        title = title,
+        count = count,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = TrackrTheme.dimens.screenPadding + 4.dp, end = TrackrTheme.dimens.spaceXs, top = TrackrTheme.dimens.spaceM),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        if (trailing != null) {
-            Box(modifier = Modifier.align(Alignment.CenterEnd)) { trailing() }
+            .padding(horizontal = TrackrTheme.dimens.screenPadding),
+        trailing = if (trailing != null) {
+            { trailing() }
+        } else {
+            null
         }
-    }
+    )
 }
 
 /** 悬浮按钮的高度 + 间距 */

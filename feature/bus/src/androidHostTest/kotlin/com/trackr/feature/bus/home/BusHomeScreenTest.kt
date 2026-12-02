@@ -271,11 +271,16 @@ class BusHomeScreenTest {
     fun watchTogether_oneCardPerLine_eachOpensItsOwnLine() {
         setContent(stateOf(session = watchSession(lineCount = 3)))
 
+        // 三张 Hero 卡一屏放不下（测试屏只有 470dp 高），逐张滑过去看
+        val list = composeTestRule.onNodeWithTag(BusHomeTags.LIST)
+        list.performScrollToNode(hasText("追踪 L1 · 科技园站"))
         composeTestRule.onNodeWithText("追踪 L1 · 科技园站").assertIsDisplayed()
+        list.performScrollToNode(hasText("追踪 L3 · 科技园站"))
         composeTestRule.onNodeWithText("追踪 L3 · 科技园站").assertIsDisplayed()
 
         // 第二张卡点进去是 L2 的线路页
-        composeTestRule.onAllNodesWithTag(BusHomeTags.TRACKING_CARD)[1].performClick()
+        list.performScrollToNode(hasText("追踪 L2 · 科技园站"))
+        composeTestRule.onNodeWithText("追踪 L2 · 科技园站").performClick()
         val opened = events.last() as BusHomeEvent.OpenLine
         assertEquals("w2", opened.target.lineId)
         assertEquals("L2", opened.target.lineName)
@@ -285,9 +290,13 @@ class BusHomeScreenTest {
     fun watchTogether_stopOnlyRemovesThatLine() {
         setContent(stateOf(session = watchSession(lineCount = 3)))
 
-        val stops = composeTestRule.onAllNodesWithTag(BusHomeTags.STOP_TRACKING)
-        assertEquals(3, stops.fetchSemanticsNodes().size)
-        stops[0].performClick()
+        // 三条线各有一张卡、各有自己的「结束」；滑到第一张点它的「结束」，只停这一条
+        val list = composeTestRule.onNodeWithTag(BusHomeTags.LIST)
+        list.performScrollToNode(hasText("追踪 L3 · 科技园站"))
+        composeTestRule.onNodeWithText("追踪 L3 · 科技园站").assertIsDisplayed()
+
+        list.performScrollToNode(hasText("追踪 L1 · 科技园站"))
+        composeTestRule.onAllNodesWithTag(BusHomeTags.STOP_TRACKING)[0].performClick()
         assertEquals(BusHomeEvent.StopTracking("x", "w1"), events.last())
     }
 

@@ -69,7 +69,9 @@ import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.transit_code
+import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.kicker
 import com.trackr.core.domain.math.NearbyLocationPolicy
 import com.trackr.core.model.EngineMode
 import com.trackr.core.model.RailMode
@@ -166,10 +168,17 @@ fun MeScreen(
         snackbarHost = { MeMessageHost(state.userMessages, Modifier.padding(bottom = LocalBottomBarHeight.current)) { onEvent(MeEvent.MessageShown(it)) } },
         topBar = {
             LargeTopAppBar(
-                title = { Text(text = stringResource(MeRes.string.me_title), fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        text = stringResource(MeRes.string.me_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                expandedHeight = 132.dp,
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
             )
@@ -475,15 +484,15 @@ private fun SettingsGroup(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.kicker,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 4.dp)
+            modifier = Modifier.padding(start = 8.dp)
         )
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                containerColor = TrackrTheme.cardContainer
             ),
             content = content
         )
@@ -551,13 +560,19 @@ private fun SettingRow(
         )
         if (value != null) {
             Spacer(Modifier.width(12.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                color = valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Surface(
+                shape = TrackrShape.pill,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
         }
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(6.dp))
         Icon(
             imageVector = vectorResource(
                 if (dropdown) Res.drawable.ic_arrow_drop_down else Res.drawable.ic_chevron_right

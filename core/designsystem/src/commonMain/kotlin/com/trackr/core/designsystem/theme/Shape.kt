@@ -1,15 +1,47 @@
 package com.trackr.core.designsystem.theme
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /**
- * v3 圆角：small 8（线路号、chip）/ medium 16（卡片）/ extraLarge 28（底部弹层）。
- * 按钮和胶囊全圆，用 M3 组件默认的 CircleShape / ShapeDefaults.Full。
+ * M3 Expressive 圆角阶梯（m3.material.io/styles/shape）：
+ * extraSmall 8 / small 12 / medium 20 / large 28 / extraLarge 32。
+ * 比经典 MD3 整体大一档——大圆角是 Expressive 最直接的识别点。
  */
 internal val StandardShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
+
+/**
+ * 组件级形状。M3 的 `Shapes` 只有五档，这里补几个语义化形状：
+ * 徽标（线路号）、Hero 卡、底部弹层、以及「按压时收一点角」的中间态。
+ */
+object TrackrShape {
+    /** 胶囊：按钮、chip、排序开关、到站状态。 */
+    val pill: Shape = CircleShape
+
+    /** 线路号徽标：胶囊但保留一点方感，和圆角卡片拉开对比（Expressive 的「形状张力」）。 */
+    val badge: Shape = RoundedCornerShape(10.dp)
+
+    /** 区块卡片（收藏、附近站）：M3 large。 */
+    val card: Shape = RoundedCornerShape(28.dp)
+
+    /** Hero 卡（追踪中、最先到）：extraLarge。 */
+    val hero: Shape = RoundedCornerShape(32.dp)
+
+    /** 卡片按下时的形变目标：比 [card] 收 6dp，配合 0.98 缩放做出「压下去」的手感。 */
+    val cardPressed: Shape = RoundedCornerShape(22.dp)
+
+    /** Hero 卡按下时的形变目标。 */
+    val heroPressed: Shape = RoundedCornerShape(26.dp)
+
+    /** 底部弹层：只圆上面两个角。 */
+    val sheet: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+}

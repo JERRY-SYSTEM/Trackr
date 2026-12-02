@@ -1,7 +1,9 @@
 package com.trackr.ui.components.transitcode
 
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -17,8 +19,10 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_qr_code
+import com.trackr.core.designsystem.theme.TrackrShape
 import org.jetbrains.compose.resources.vectorResource
 
 /**
@@ -68,8 +72,9 @@ fun rememberTransitCodeFabState(): TransitCodeFabState =
 const val TRANSIT_CODE_FAB_TAG = "transit_code_fab"
 
 /**
- * 「乘车码」悬浮按钮（v3：公交页右下角固定一个）。点一下就打开，不藏在长按里。
- * 缩小时只剩图标，读屏仍读「乘车码」。打开哪个平台由调用方决定（`TransitCodeLauncher`）。
+ * 「乘车码」悬浮按钮（Expressive）：右下角固定一颗实心品牌色胶囊，点一下就打开，不藏在长按里。
+ * 往下滑缩成只有图标，往上滑展开——宽度形变本身就是 M3 Expressive 的「形状随交互变化」。
+ * 读屏仍读「乘车码」。打开哪个平台由调用方决定（`TransitCodeLauncher`）。
  */
 @Composable
 fun TransitCodeFab(
@@ -81,7 +86,11 @@ fun TransitCodeFab(
         onClick = onClick,
         expanded = expanded,
         icon = { Icon(imageVector = vectorResource(Res.drawable.ic_qr_code), contentDescription = null) },
-        text = { Text(text = TRANSIT_CODE_LABEL) },
+        text = { Text(text = TRANSIT_CODE_LABEL, style = MaterialTheme.typography.titleSmall) },
+        shape = TrackrShape.pill,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp, pressedElevation = 6.dp),
         modifier = modifier
             .testTag(TRANSIT_CODE_FAB_TAG)
             .semantics { contentDescription = TRANSIT_CODE_LABEL }

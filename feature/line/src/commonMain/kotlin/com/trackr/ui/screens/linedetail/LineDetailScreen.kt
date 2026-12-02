@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -521,7 +522,10 @@ private fun LineTopBar(
                 )
             }
         },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        )
     )
 }
 
@@ -638,9 +642,9 @@ private fun HeroCard(
 ) {
     val innerScrollState = rememberScrollState()
     Card(
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.busColors.stationCardContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+        shape = RoundedCornerShape(32.dp),
+        colors = CardDefaults.cardColors(containerColor = TrackrTheme.cardContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -662,7 +666,7 @@ private fun HeroCard(
             label = "panel_state_transition",
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(32.dp))
                 .then(if (scrollable) Modifier.verticalScroll(innerScrollState) else Modifier)
         ) { (mode, isCollapsed) ->
             when (mode) {
@@ -744,10 +748,15 @@ private fun LineBottomBar(
 ) {
     val switchDirectionLabel = stringResource(LineRes.string.line_detail_reverse)
     val switchingDirectionLabel = stringResource(LineRes.string.line_detail_switching)
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp
+    // 上圆角用 background 画，不用 Surface 的 shape：shape 会 clip 整层，
+    // 底下的按钮在某些环境里会收不到点击（站点页同样处理）
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            )
     ) {
         Row(
             modifier = Modifier
@@ -761,7 +770,7 @@ private fun LineBottomBar(
             if (isTracking) {
                 OutlinedButton(
                     onClick = onToggleTracking,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = CircleShape,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
@@ -779,7 +788,7 @@ private fun LineBottomBar(
                 Button(
                     onClick = onToggleTracking,
                     enabled = canTrack,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .weight(1f)

@@ -14,8 +14,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.designsystem.theme.item
+import com.trackr.core.designsystem.theme.numeral
 import com.trackr.core.domain.arrival.ArrivalDisplay
 import com.trackr.core.domain.arrival.ArrivalTone
 
@@ -38,7 +39,7 @@ data class ArrivalUi(
     }
 }
 
-/** 到站文字颜色：绿 = 快到 / 已到；正文色 = 在路上；灰 = 车都过了 / 没发车 / 加载；橙 = 末班已过 / 停运（v3） */
+/** 到站文字颜色：绿 = 快到 / 已到；正文色 = 在路上；灰 = 车都过了 / 没发车 / 加载；橙 = 末班已过 / 停运 */
 @Composable
 fun arrivalToneColor(tone: ArrivalTone): Color = when (tone) {
     ArrivalTone.Go -> TrackrTheme.colors.go
@@ -47,13 +48,16 @@ fun arrivalToneColor(tone: ArrivalTone): Color = when (tone) {
     ArrivalTone.Warn -> TrackrTheme.colors.warn
 }
 
-/** 行尾的到站文字：上面大字（按 [ArrivalTone] 上色），下面小字，右对齐 */
+/**
+ * 行尾的到站文字：上面大字（按 [ArrivalTone] 上色），下面小字，右对齐。
+ * 大字用 `numeral`（26sp Bold + 等宽数字 + 负字距）——Expressive 排版里数字是主角。
+ */
 @Composable
 fun ArrivalTrailing(arrival: ArrivalUi, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.widthIn(max = 160.dp), horizontalAlignment = Alignment.End) {
+    Column(modifier = modifier.widthIn(max = 168.dp), horizontalAlignment = Alignment.End) {
         Text(
             text = arrival.big,
-            style = MaterialTheme.typography.item,
+            style = MaterialTheme.typography.numeral,
             color = arrivalToneColor(arrival.tone),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -72,12 +76,15 @@ fun ArrivalTrailing(arrival: ArrivalUi, modifier: Modifier = Modifier) {
     }
 }
 
-/** 线路号小方块（v3：圆角 8dp，品牌浅蓝底）；名字为空时不画空壳，免得只剩一个空白圆角块（issue #20） */
+/**
+ * 线路号徽标：Expressive 的胶囊形（全圆角）+ 品牌浅蓝底 + 粗体线路名。
+ * 名字为空时不画空壳，免得只剩一个空白圆角块（issue #20）。
+ */
 @Composable
 fun LineBadge(name: String, modifier: Modifier = Modifier) {
     if (name.isBlank()) return
     Surface(
-        shape = MaterialTheme.shapes.small,
+        shape = TrackrShape.pill,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = modifier
@@ -87,7 +94,10 @@ fun LineBadge(name: String, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier
+                .widthIn(min = 44.dp)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            textAlign = TextAlign.Center,
         )
     }
 }
