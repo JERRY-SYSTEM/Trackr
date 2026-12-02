@@ -29,9 +29,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -160,41 +162,57 @@ internal fun SearchConsole(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // 互换 / 规划上下叠放，和两行输入对齐（7d1cc92 压成横排后用户要求恢复原高度）
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    IconButton(
-                        onClick = { onEvent(RoutePlanEvent.SwapOriginDest) },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                            .testTag("btn_swap_origin_dest")
+                // 互换 / 规划上下叠放，各自正对一行输入。
+                // 右边这列和左边输入列**同结构同高度**（行 32 + 缝 8 + 分割线 0.8 + 缝 8 + 行 32），
+                // 所以两颗圆必然和两行文字对齐；圆本身只有 28dp，装 32dp 的格子里，
+                // 两颗之间隔了 24dp 左右，不会像之前 36dp 那样挤在一起、底下那颗还顶到卡片下沿。
+                //
+                // 这里把最小触控尺寸关掉：M3 的 IconButton 会强行把节点撑到 48dp，
+                // 背景圆是画在那层里面的，结果画出来是 48dp 的大圆、超出 28dp 的布局框
+                // （上一版「圆太大、挤在一起」就是这么来的）。关掉后 size(28.dp) 才真的是 28dp。
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_swap_vertical),
-                            contentDescription = stringResource(RouteRes.string.route_plan_swap),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                        Box(modifier = Modifier.height(32.dp), contentAlignment = Alignment.Center) {
+                            IconButton(
+                                onClick = { onEvent(RoutePlanEvent.SwapOriginDest) },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                    .testTag("btn_swap_origin_dest")
+                            ) {
+                                Icon(
+                                    imageVector = vectorResource(Res.drawable.ic_swap_vertical),
+                                    contentDescription = stringResource(RouteRes.string.route_plan_swap),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
 
-                    IconButton(
-                        onClick = { onEvent(RoutePlanEvent.Submit) },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .testTag("btn_trigger_plan")
-                    ) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_search),
-                            contentDescription = stringResource(RouteRes.string.route_plan_go),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        // 和左边那条分割线同高，只为把两列的行对齐
+                        Spacer(modifier = Modifier.height(0.8.dp))
+
+                        Box(modifier = Modifier.height(32.dp), contentAlignment = Alignment.Center) {
+                            IconButton(
+                                onClick = { onEvent(RoutePlanEvent.Submit) },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .testTag("btn_trigger_plan")
+                            ) {
+                                Icon(
+                                    imageVector = vectorResource(Res.drawable.ic_search),
+                                    contentDescription = stringResource(RouteRes.string.route_plan_go),
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -233,7 +251,10 @@ private fun PlaceInputRow(
     val primary = MaterialTheme.colorScheme.primary
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth()
+        // 行高固定 32dp：右边那列按钮按同样高度排，两边的行才对得齐
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(32.dp)
     ) {
         Box(
             modifier = Modifier

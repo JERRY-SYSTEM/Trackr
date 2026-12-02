@@ -70,6 +70,7 @@ import kotlin.math.roundToInt
 import com.trackr.core.designsystem.component.LocalSegmentedShape
 import com.trackr.core.designsystem.component.SegmentedGroup
 import com.trackr.core.designsystem.component.SegmentedGroupScope
+import com.trackr.core.designsystem.component.TrackrMenuTheme
 import com.trackr.core.designsystem.component.TrackrSwitch
 import com.trackr.core.designsystem.component.clipContentTo
 import com.trackr.core.designsystem.resources.Res
@@ -686,12 +687,9 @@ private fun <T> DropdownSettingRow(
         )
         // 零尺寸盒子放在点击处当锚点，菜单就从手指下面弹出
         Box(modifier = Modifier.offset { IntOffset(tap.x.roundToInt(), tap.y.roundToInt()) }) {
-            // 菜单圆角单独压到 M3 默认的 28dp（= KernelSU 的取值）。
-            // 我们的 Shape 阶梯整体放大过一档（extraLarge = 32dp），MenuDefaults 走 token
-            // 拿到的是 32，会比 KernelSU 圆一圈，所以这里局部覆盖，不动全局形状。
-            MaterialTheme(
-                shapes = MaterialTheme.shapes.copy(extraLarge = TrackrShape.menu),
-            ) {
+            // 菜单三处圆角压回 M3 默认（容器 16 / 选中项 12 / 未选中项 4）= KernelSU 的取值。
+            // 我们的形状阶梯整体放大过一档，直接套会比 KernelSU 圆一大圈，所以只在这里覆盖。
+            TrackrMenuTheme {
                 // 照 KernelSU 的结构：Popup 本身不画底（没有描边、没有内边距），
                 // 容器交给 DropdownMenuGroup，选项的圆角跟容器共用同一套 MenuDefaults 形状，
                 // 所以第一项/最后一项的选中色块正好贴着菜单的上下圆角，不会「糊在一起」。

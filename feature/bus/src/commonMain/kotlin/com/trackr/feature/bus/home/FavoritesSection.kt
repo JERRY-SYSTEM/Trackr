@@ -62,6 +62,7 @@ import com.trackr.core.designsystem.component.LocalSegmentedShape
 import com.trackr.core.designsystem.component.SegmentedGroup
 import com.trackr.core.designsystem.component.SegmentedOuterRadius
 import com.trackr.core.designsystem.component.TrackrPillButton
+import com.trackr.core.designsystem.theme.MenuShape
 import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.groupAccentColor
@@ -226,7 +227,12 @@ private fun FavoritesCityFilterToggle(
                 )
             },
         )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            // 圆角照 M3 默认（= KernelSU 的 16dp），和设置页的菜单一致
+            shape = MenuShape.container,
+        ) {
             CityFilterOption(
                 label = allCitiesLabel,
                 selected = !currentCityOnly,

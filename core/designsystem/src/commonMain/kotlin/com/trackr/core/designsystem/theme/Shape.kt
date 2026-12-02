@@ -44,13 +44,25 @@ object TrackrShape {
 
     /** 底部弹层：只圆上面两个角。 */
     val sheet: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+}
 
-    /**
-     * 下拉菜单容器：M3 默认的 extraLarge（28dp）。
-     *
-     * 我们的阶梯整体放大过一档（extraLarge = 32），但菜单是「浮起来的纸片」，
-     * 32 会显得过圆、和 KernelSU 对不上，所以菜单这一处单独取回 28。
-     * 类型是 `RoundedCornerShape`：`MaterialTheme.shapes.copy(extraLarge = …)` 只收 CornerBasedShape。
-     */
-    val menu: RoundedCornerShape = RoundedCornerShape(28.dp)
+/**
+ * 下拉菜单的形状：**照抄 M3 默认值（也就是 KernelSU 的取值）**，不跟着我们放大过的那套阶梯走。
+ *
+ * M3 的 `MenuDefaults` 把菜单的三处圆角绑在 `MaterialTheme.shapes` 的三档上
+ * （见 `SegmentedMenuTokens`）：容器 = `large`、选中项 = `medium`、未选中项 = `extraSmall`。
+ * 我们的阶梯整体大了一档（large 28 / medium 20 / extraSmall 8），套进去菜单就变成一颗「胶囊」，
+ * 和 KernelSU 差得很远。所以菜单处把这三档压回 M3 原值：容器 16、选中项 12、未选中项 4。
+ *
+ * 类型都是 `RoundedCornerShape`：`MaterialTheme.shapes.copy(...)` 只收 `CornerBasedShape`。
+ */
+object MenuShape {
+    /** 菜单容器（`DropdownMenuGroup` / `DropdownMenu` 的 shape） */
+    val container: RoundedCornerShape = RoundedCornerShape(16.dp)
+
+    /** 选中项 */
+    val item: RoundedCornerShape = RoundedCornerShape(12.dp)
+
+    /** 未选中项（M3 的 extraSmall；没选中时不画底，只在形变时露出来） */
+    val itemInactive: RoundedCornerShape = RoundedCornerShape(4.dp)
 }

@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.component.TrackrPillButton
-import com.trackr.core.designsystem.theme.TrackrShape
+import com.trackr.core.designsystem.theme.MenuShape
 import com.trackr.core.ui.resources.Res as UiRes
 import com.trackr.core.ui.resources.ui_sort_default
 import com.trackr.core.ui.resources.ui_sort_line_name
@@ -75,7 +75,8 @@ fun LineSortToggle(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = TrackrShape.menu,
+            // 圆角照 M3 默认（= KernelSU 的 16dp）；我们放大过的阶梯不适用于菜单
+            shape = MenuShape.container,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             SortOption(defaultLabel, selected = sortByArrival, tag = LineSortToggleTags.DEFAULT) {
