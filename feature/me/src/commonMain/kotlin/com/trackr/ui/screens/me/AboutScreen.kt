@@ -53,7 +53,6 @@ import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.ic_warning
 import com.trackr.feature.me.resources.Res as MeRes
-import com.trackr.feature.me.resources.me_about_app
 import com.trackr.feature.me.resources.me_about_changelog
 import com.trackr.feature.me.resources.me_about_check_failed
 import com.trackr.feature.me.resources.me_about_check_failed_retry
