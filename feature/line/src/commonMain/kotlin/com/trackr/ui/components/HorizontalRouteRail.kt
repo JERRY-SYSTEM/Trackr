@@ -55,11 +55,13 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.theme.busChipSpringSpec
 import com.trackr.core.designsystem.theme.busColors
+import com.trackr.core.designsystem.theme.extendedColors
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
 import com.trackr.feature.line.resources.Res as LineRes
 import com.trackr.feature.line.resources.line_rail_arrived
 import com.trackr.feature.line.resources.line_rail_condition
+import com.trackr.feature.line.resources.line_rail_suspended
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -279,6 +281,7 @@ private fun RailStopColumn(
         else -> MaterialTheme.colorScheme.onSurface
     }
     val isConditionStop = !stop.statusNote.isNullOrEmpty()
+    val isSuspended = stop.isSuspended
 
     Column(
         modifier = modifier
@@ -292,6 +295,7 @@ private fun RailStopColumn(
                 isSelected = isSelected,
                 isPassed = isPassed,
                 isConditionStop = isConditionStop,
+                isSuspended = isSuspended,
                 onClick = onSelect
             )
         }
@@ -301,7 +305,17 @@ private fun RailStopColumn(
             color = nameColor,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
         )
-        if (isConditionStop) {
+        // 「暂时不停靠」比「响应式停靠」要紧得多：这站现在根本上不了车，得让用户一眼看见
+        if (isSuspended) {
+            Text(
+                text = stringResource(LineRes.string.line_rail_suspended),
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.extendedColors.warning,
+                maxLines = 1
+            )
+        } else if (isConditionStop) {
             Text(
                 text = stringResource(LineRes.string.line_rail_condition),
                 fontSize = 9.sp,

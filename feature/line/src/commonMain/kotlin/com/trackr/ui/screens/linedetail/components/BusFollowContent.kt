@@ -286,7 +286,8 @@ fun BusFollowContent(
                                 StationNode(
                                     isSelected = false,
                                     isPassed = isPassed,
-                                    isConditionStop = !stop.statusNote.isNullOrEmpty()
+                                    isConditionStop = !stop.statusNote.isNullOrEmpty(),
+                                    isSuspended = stop.isSuspended
                                 )
                             }
                         }

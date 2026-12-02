@@ -165,8 +165,23 @@ data class BusStop(
     val physicalStId: String? = null,
     val namesakeStId: String? = null,
     val statusNote: String? = null, // 如掌上公交“响应式停靠”、“临时不停靠”
+    /**
+     * 该站本轮**暂时不停靠**（车来了「该站不停靠」、掌上公交 stationsStatus=0）。
+     *
+     * 和 [statusNote] 的区别：`statusNote` 是给用户看的说明文字（还有「只上不下」「响应式停靠」等），
+     * 这个标记是给界面判断用的——走向条要单独标出来、不能和「条件停靠」混成一个样式。
+     */
+    val isSuspended: Boolean = false,
     val metroTransfers: List<String> = emptyList()
-)
+) {
+    companion object {
+        /**
+         * 「暂时不停靠」的说明文字：车来了、掌上公交两个数据源共用一套说法，
+         * 用户看到的就是官方 App 里那句「该站不停靠」。
+         */
+        const val SUSPENDED_NOTE: String = "该站不停靠"
+    }
+}
 
 /**
  * 实时在途公交车实体

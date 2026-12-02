@@ -213,4 +213,61 @@ class HorizontalRouteRailUiTest {
             horizontalRailHeight(long, lineHeight)
         )
     }
+
+    @Test
+    fun suspendedStop_isLabelledNotStopping() {
+        val withSuspended = listOf(
+            BusStop(stopId = "1", name = "大嵙码头", order = 1),
+            BusStop(
+                stopId = "2",
+                name = "北门",
+                order = 2,
+                statusNote = BusStop.SUSPENDED_NOTE,
+                isSuspended = true
+            ),
+            BusStop(stopId = "3", name = "双沪", order = 3)
+        )
+
+        composeTestRule.setContent {
+            TrackrTheme {
+                HorizontalRouteRail(
+                    stops = withSuspended,
+                    buses = emptyList(),
+                    selectedStop = null,
+                    selectedBusId = null,
+                    scrollState = rememberScrollState(),
+                    onSelectStop = {},
+                    onSelectBus = {}
+                )
+            }
+        }
+
+        // 「暂时不停靠」单独标出来，不是笼统的「响应」
+        composeTestRule.onNodeWithText("不停靠").assertIsDisplayed()
+        composeTestRule.onNodeWithText("响应").assertDoesNotExist()
+    }
+
+    @Test
+    fun conditionalStop_keepsResponsiveLabel() {
+        val conditional = listOf(
+            BusStop(stopId = "1", name = "北门", order = 1, statusNote = "响应式停靠")
+        )
+
+        composeTestRule.setContent {
+            TrackrTheme {
+                HorizontalRouteRail(
+                    stops = conditional,
+                    buses = emptyList(),
+                    selectedStop = null,
+                    selectedBusId = null,
+                    scrollState = rememberScrollState(),
+                    onSelectStop = {},
+                    onSelectBus = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("响应").assertIsDisplayed()
+        composeTestRule.onNodeWithText("不停靠").assertDoesNotExist()
+    }
 }

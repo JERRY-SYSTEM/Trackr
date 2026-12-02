@@ -104,5 +104,6 @@
     <string name="line_station_collapse_card">收起卡片</string>
     <string name="line_station_expand_card">展开卡片</string>
     <string name="line_rail_condition">响应</string>
+    <string name="line_rail_suspended">不停靠</string>
     <string name="line_rail_arrived">到站</string>
 </resources>

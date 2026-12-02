@@ -57,6 +57,7 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.theme.BusSemanticColors
 import com.trackr.core.designsystem.theme.busColors
+import com.trackr.core.designsystem.theme.extendedColors
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
 import com.trackr.core.model.sanitizePlateOrFleetNo
@@ -269,13 +270,17 @@ private fun SelectedStationPulseHalo() {
 }
 
 /**
- * 走向条站点节点（支持呼吸光晕高亮胶囊与条件停靠站空心描边）
+ * 走向条站点节点（支持呼吸光晕高亮胶囊、条件停靠站空心描边、暂时不停靠站的警示描边）
+ *
+ * @param isConditionStop 条件停靠（响应式停靠 / 只上不下等），空心描边提示「可能要招呼一下」
+ * @param isSuspended 暂时不停靠：换成警示色描边，和条件停靠区分开
  */
 @Composable
 internal fun StationNode(
     isSelected: Boolean,
     isPassed: Boolean,
     isConditionStop: Boolean = false,
+    isSuspended: Boolean = false,
     onClick: () -> Unit = {}
 ) {
     val busColors = MaterialTheme.busColors
@@ -301,6 +306,14 @@ internal fun StationNode(
                         shape = CircleShape
                     )
                     .border(2.dp, Color.White, CircleShape)
+            )
+        } else if (isSuspended) {
+            // 暂时不停靠：警示色空心节点（比条件停靠更醒目，和「响应」区分开）
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape)
+                    .border(2.dp, MaterialTheme.extendedColors.warning, CircleShape)
             )
         } else if (isConditionStop) {
             // 条件启用站：醒目描边空心节点
@@ -432,6 +445,7 @@ private fun VerticalTimelineRow(
                 isSelected = isSelected,
                 isPassed = isPassed,
                 isConditionStop = !stop.statusNote.isNullOrEmpty(),
+                isSuspended = stop.isSuspended,
                 onClick = onSelectStop
             )
         }
@@ -485,7 +499,12 @@ private fun VerticalTimelineRow(
                         Text(
                             text = stop.statusNote.orEmpty(),
                             fontSize = 11.sp,
-                            color = busColors.conditionStopBorder
+                            fontWeight = if (stop.isSuspended) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (stop.isSuspended) {
+                                MaterialTheme.extendedColors.warning
+                            } else {
+                                busColors.conditionStopBorder
+                            }
                         )
                     }
                     stop.metroTransfers.forEach { transfer ->

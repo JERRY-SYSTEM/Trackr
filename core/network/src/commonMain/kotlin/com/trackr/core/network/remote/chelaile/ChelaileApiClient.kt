@@ -59,6 +59,14 @@ class ChelaileApiClient(
         /** 时刻表按北京时间比较 */
         private val BEIJING = TimeZone.of("Asia/Shanghai")
 
+        /**
+         * 车来了给「暂时不停靠」的站写的哨兵站序。
+         *
+         * 不是真实站序：一趟线里同时有好几个 999，直接用会让走向条选中态撞车（点一个全亮），
+         * 主卡也会显示「第 999 站」。见 [normalizeStopOrders]。
+         */
+        private const val CHELAILE_SKIPPED_ORDER = 999
+
         val DEFAULT_PARAMS = mapOf(
             "s" to "h5",
             "wxs" to "wx_app",
@@ -742,7 +750,7 @@ class ChelaileApiClient(
 
         // 站表
         val stationsArr = data.optJSONArray("stations") ?: JSONArray()
-        val stopsList = ArrayList<BusStop>()
+        val rawStops = ArrayList<BusStop>()
         for (i in 0 until stationsArr.length()) {
             val st = stationsArr.getJSONObject(i)
             val metrosArr = st.optJSONArray("metros")
@@ -753,19 +761,29 @@ class ChelaileApiClient(
                     if (mName.isNotBlank()) metroNames.add(mName)
                 }
             }
-            stopsList.add(
+            // 缺 order 时给 0（下面统一按站表顺序补齐），不要在这里直接用下标——
+            // 站表可能只是整条线的一个窗口，真实站序不一定是 1 开始
+            val rawOrder = st.optInt("order", 0)
+            val suspended = rawOrder >= CHELAILE_SKIPPED_ORDER
+            rawStops.add(
                 BusStop(
                     stopId = st.optString("sId"),
                     name = st.optString("sn"),
-                    order = st.optInt("order", i + 1),
+                    order = rawOrder,
                     wgsLat = st.optDouble("wgsLat", 0.0),
                     wgsLng = st.optDouble("wgsLng", 0.0),
                     physicalStId = st.optString("physicalStId").takeIf { it.isNotBlank() },
                     namesakeStId = st.optString("namesakeStId").takeIf { it.isNotBlank() },
+                    statusNote = if (suspended) BusStop.SUSPENDED_NOTE else null,
+                    isSuspended = suspended,
                     metroTransfers = metroNames
                 )
             )
         }
+        // 「暂时不停靠」的站上游给的是哨兵站序（999），不是真实站序：
+        // 原样透传会得到一批 order 相同的站——走向条上点一个全亮，主卡还显示「第 999 站」。
+        // 这里按站表顺序把它们换回真实站序（上一个站 +1），站序唯一且单调。
+        val stopsList = normalizeStopOrders(rawStops)
 
         // 若传入 targetOrder > 0，请求 encryptedBusDetail.action 获取到目标站的预测 travelTime、recommTip 与距候车站距离
         val etaMap = HashMap<String, Pair<Int, String?>>() // busId -> (travelTime, recommTip)
@@ -909,6 +927,27 @@ class ChelaileApiClient(
             targetOrder = targetOrder ?: 0,
             updatedAtMillis = wallClock.now().toEpochMilliseconds()
         )
+    }
+
+    /**
+     * 把站序补成「唯一且单调」的一串。
+     *
+     * 车来了对「暂时不停靠」的站不给真实站序，而是写哨兵 [CHELAILE_SKIPPED_ORDER]（999）；
+     * 偶尔还会整段缺 order。原样用会有两个后果：
+     * 1. 走向条的选中态按 `order` 比较，几个站 order 相同 → 点一个全亮；
+     * 2. 主卡右上角显示「第 999 站」。
+     *
+     * 站表本身就是按实际运行顺序给的，所以哨兵站取「上一个站 +1」就是它真实的站序，
+     * 后面的站本来就有正确站序，不受影响（1,2,999,999,5,6 → 1,2,3,4,5,6）。
+     */
+    private fun normalizeStopOrders(stops: List<BusStop>): List<BusStop> {
+        var previous = 0
+        return stops.map { stop ->
+            val usable = stop.order in 1 until CHELAILE_SKIPPED_ORDER && stop.order > previous
+            val order = if (usable) stop.order else previous + 1
+            previous = order
+            if (order == stop.order) stop else stop.copy(order = order)
+        }
     }
 
     /**

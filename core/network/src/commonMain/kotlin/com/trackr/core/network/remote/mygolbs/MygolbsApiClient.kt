@@ -830,8 +830,10 @@ class MygolbsApiClient(
         for (i in 0 until dataArr.length()) {
             val st = dataArr.getJSONObject(i)
             val stStatus = st.optInt("stationsStatus", 1)
+            // 0 = 暂时不停靠：和车来了用同一句「该站不停靠」，界面才好统一标出来
+            val suspended = stStatus == 0
             val statusNote = when (stStatus) {
-                0 -> "临时不停靠"
+                0 -> BusStop.SUSPENDED_NOTE
                 2 -> "只上不下"
                 3 -> "只下不上"
                 4 -> "临时停靠"
@@ -853,7 +855,8 @@ class MygolbsApiClient(
                     order = order,
                     wgsLat = stLat,
                     wgsLng = stLng,
-                    statusNote = statusNote
+                    statusNote = statusNote,
+                    isSuspended = suspended
                 )
             )
         }

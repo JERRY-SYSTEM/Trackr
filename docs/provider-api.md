@@ -150,7 +150,7 @@ suspend fun getTimetable(
 | :--- | :--- |
 | `BusLineDirection` | `lineId` 必须全局唯一且带本源前缀；`direction` 统一映射为 `0`（正向）或 `1`（反向）；`source` **必须**设为本数据源枚举，不可沿用默认值 `CHELAILE`。 |
 | `BusLineSummary` | 按线路聚合正反方向 `directions`；地铁线需标 `isSubway = true`；`source` 设为本数据源枚举。 |
-| `BusStop` | `order` **严格 1-based**（首站为 `1`，依次递增）；坐标为 **WGS-84**（无坐标填 `0.0`）。 |
+| `BusStop` | `order` **严格 1-based**（首站为 `1`，依次递增）且**全线唯一**——走向条的选中态就是按 `order` 比较的，出现重复站序会「点一个站、好几个一起高亮」，主卡还会显示错的「第 N 站」；上游用哨兵值表示「没有站序」时（车来了的 `999`）必须在 Provider 里换回真实站序。坐标为 **WGS-84**（无坐标填 `0.0`）。**暂时不停靠**的站：`isSuspended = true`，`statusNote` 用 `BusStop.SUSPENDED_NOTE`（「该站不停靠」），界面靠 `isSuspended` 把它和「响应式停靠」这类条件停靠分开画。 |
 | `LiveBus` | `busId` 需在同一次行程内稳定（用于追踪锁车与「追这辆车」）；`plateOrFleetNo` 建议经 `sanitizePlateOrFleetNo()` 过滤机器哈希；`order` 为正在接近或已停靠的 1-based 站序；`isArrived = true` 表示已到站停靠；`segmentProgress` 为 `(order - 1) -> order` 区间插值 `[0.0, 1.0]`（已到站时为 `1.0f`，**注意**：当车坐标为 `0.0, 0.0` 时 `hasValidProgress` 为 `false`，仅用于 UI 展示）；`etaSeconds <= 0` 表示无预测或已过站。 |
 | `BusLineDetail` | `operatingState` 映射到 `RUNNING` / `WAITING` / `SUSPENDED` / `ENDED` / `NO_REALTIME`；单程线 `reverseDirection = null`，双向线提供可直接传给 `getLineDetail` 的反向 `BusLineDirection`。 |
 | `NearbyStop` | `source` 设为本数据源枚举；纯地铁站标 `isSubway = true`（`isPureSubwayStation` 也会识别名称含 `（M）`/`(M)`/`（地铁站）`/`(地铁站)` 的站点）。 |

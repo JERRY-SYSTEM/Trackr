@@ -172,15 +172,22 @@ fun StationArrivalContent(
                 )
                 if (!selectedStop?.statusNote.isNullOrEmpty()) {
                     Spacer(modifier = Modifier.width(6.dp))
+                    // 「暂时不停靠」用警示色，和「只上不下」这类条件停靠区分开
+                    val suspended = selectedStop.isSuspended
+                    val noteColor = if (suspended) {
+                        MaterialTheme.extendedColors.warning
+                    } else {
+                        MaterialTheme.busColors.conditionStopBorder
+                    }
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.busColors.conditionStopBorder.copy(alpha = 0.15f)
+                        color = noteColor.copy(alpha = 0.15f)
                     ) {
                         Text(
                             text = selectedStop.statusNote.orEmpty(),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.busColors.conditionStopBorder,
+                            color = noteColor,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
