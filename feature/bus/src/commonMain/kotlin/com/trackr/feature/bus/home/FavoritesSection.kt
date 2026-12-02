@@ -57,6 +57,8 @@ import com.trackr.core.designsystem.resources.action_edit
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_place
+import com.trackr.core.designsystem.component.LocalSegmentedShape
+import com.trackr.core.designsystem.component.SegmentedGroup
 import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.groupAccentColor
@@ -158,21 +160,18 @@ internal fun LazyListScope.favoritesSection(state: BusHomeUiState, onEvent: (Bus
             state.favoriteRows
         }
 
-        items(
-            items = visibleRows,
-            key = { it.key },
-            contentType = {
-                when (it) {
-                    is FavoriteRowUi.Stop -> "fav_stop"
-                    is FavoriteRowUi.Route -> "fav_route"
-                    is FavoriteRowUi.Station -> "fav_station"
+        // 一整个收藏列表是一组「切开的卡片」：组内 2dp、首尾外圆角，和设置页同一套语言
+        item(key = "fav_list", contentType = "fav_list") {
+            SegmentedGroup {
+                visibleRows.forEach { row ->
+                    item {
+                        when (row) {
+                            is FavoriteRowUi.Stop -> FavoriteStopRow(row, onClick = { onEvent(BusHomeEvent.OpenLine(row.open)) })
+                            is FavoriteRowUi.Route -> FavoriteRouteRow(row, onClick = { onEvent(BusHomeEvent.OpenRoute(row.routeId)) })
+                            is FavoriteRowUi.Station -> FavoriteStationRow(row, onClick = { onEvent(BusHomeEvent.OpenStop(row.open)) })
+                        }
+                    }
                 }
-            }
-        ) { row ->
-            when (row) {
-                is FavoriteRowUi.Stop -> FavoriteStopRow(row, onClick = { onEvent(BusHomeEvent.OpenLine(row.open)) })
-                is FavoriteRowUi.Route -> FavoriteRouteRow(row, onClick = { onEvent(BusHomeEvent.OpenRoute(row.routeId)) })
-                is FavoriteRowUi.Station -> FavoriteStationRow(row, onClick = { onEvent(BusHomeEvent.OpenStop(row.open)) })
             }
         }
 
@@ -485,11 +484,8 @@ internal fun RowCard(
     val dimens = TrackrTheme.dimens
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val radius by animateDpAsState(
-        targetValue = if (pressed) 22.dp else 28.dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "rowCardRadius",
-    )
+    // 圆角由「在组里的位置」决定（首尾外圆角、中间内圆角），见 SegmentedGroup
+    val shape = LocalSegmentedShape.current
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.98f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
@@ -497,7 +493,7 @@ internal fun RowCard(
     )
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(radius),
+        shape = shape,
         color = TrackrTheme.cardContainer,
         interactionSource = interactionSource,
         modifier = Modifier

@@ -3,10 +3,10 @@
 package com.trackr.ui.screens.me
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,12 +25,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +36,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
@@ -62,14 +59,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import com.trackr.core.designsystem.component.LocalSegmentedShape
+import com.trackr.core.designsystem.component.SegmentedGroup
+import com.trackr.core.designsystem.component.SegmentedGroupScope
+import com.trackr.core.designsystem.component.TrackrSwitch
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.transit_code
-import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.kicker
 import com.trackr.core.domain.math.NearbyLocationPolicy
@@ -179,7 +181,7 @@ fun MeScreen(
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
                 )
             )
         }
@@ -199,219 +201,242 @@ fun MeScreen(
             // 长辈版开关（SettingsRepository.uiMode）
             item(key = "group_display", contentType = "settings_group") {
                 SettingsGroup(title = stringResource(MeRes.string.me_group_display)) {
-                    SwitchRow(
-                        title = stringResource(MeRes.string.me_elder_mode),
-                        subtitle = stringResource(MeRes.string.me_elder_mode_desc),
-                        checked = state.elderMode,
-                        onCheckedChange = { onEvent(MeEvent.SetElderMode(it)) }
-                    )
-                    GroupDivider()
-                    DropdownSettingRow(
-                        title = stringResource(MeRes.string.me_rail_mode),
-                        subtitle = stringResource(MeRes.string.me_rail_mode_desc),
-                        value = railModeLabel(state.railMode),
-                        options = RailMode.entries,
-                        selected = state.railMode,
-                        label = ::railModeLabel,
-                        onSelect = { onEvent(MeEvent.SetRailMode(it)) }
-                    )
-                    GroupDivider()
-                    SettingRow(
-                        title = stringResource(MeRes.string.theme_title),
-                        value = themeModeLabels.getValue(state.themeMode),
-                        onClick = { onEvent(MeEvent.OpenThemeSettings) }
-                    )
+                    item {
+                        SwitchRow(
+                            title = stringResource(MeRes.string.me_elder_mode),
+                            subtitle = stringResource(MeRes.string.me_elder_mode_desc),
+                            checked = state.elderMode,
+                            onCheckedChange = { onEvent(MeEvent.SetElderMode(it)) }
+                        )
+                    }
+                    item {
+                        DropdownSettingRow(
+                            title = stringResource(MeRes.string.me_rail_mode),
+                            subtitle = stringResource(MeRes.string.me_rail_mode_desc),
+                            value = railModeLabel(state.railMode),
+                            options = RailMode.entries,
+                            selected = state.railMode,
+                            label = ::railModeLabel,
+                            onSelect = { onEvent(MeEvent.SetRailMode(it)) }
+                        )
+                    }
+                    item {
+                        SettingRow(
+                            title = stringResource(MeRes.string.theme_title),
+                            value = themeModeLabels.getValue(state.themeMode),
+                            onClick = { onEvent(MeEvent.OpenThemeSettings) }
+                        )
+                    }
                 }
             }
 
             item(key = "group_trip", contentType = "settings_group") {
                 SettingsGroup(title = stringResource(MeRes.string.me_group_travel)) {
                     // 定位相关（issue #71）：先给「要不要自动刷新」，再给「刷新时发多准的坐标」
-                    SwitchRow(
-                        title = stringResource(MeRes.string.me_auto_refresh_location),
-                        subtitle = stringResource(MeRes.string.me_auto_refresh_location_desc),
-                        checked = state.autoRefreshLocation,
-                        onCheckedChange = { onEvent(MeEvent.SetAutoRefreshLocation(it)) }
-                    )
-                    GroupDivider()
-                    DropdownSettingRow(
-                        title = stringResource(MeRes.string.me_location_accuracy),
-                        subtitle = stringResource(MeRes.string.me_location_accuracy_desc),
-                        value = nearbyLocationPolicyLabel(state.nearbyLocationPolicy),
-                        options = LOCATION_POLICY_CHOICES,
-                        selected = state.nearbyLocationPolicy,
-                        label = ::nearbyLocationPolicyLabel,
-                        onSelect = { onEvent(MeEvent.SetNearbyLocationPolicy(it)) }
-                    )
-                    GroupDivider()
-                    DropdownSettingRow(
-                        title = stringResource(MeRes.string.me_data_source),
-                        value = engineModeLabel(state.engineMode),
-                        options = EngineMode.entries,
-                        selected = state.engineMode,
-                        label = ::engineModeLabel,
-                        onSelect = { onEvent(MeEvent.SetEngineMode(it)) }
-                    )
-                    GroupDivider()
-                    SwitchRow(
-                        title = stringResource(MeRes.string.me_transit_code_button),
-                        subtitle = stringResource(MeRes.string.me_transit_code_button_desc),
-                        checked = state.showTransitCodeButton,
-                        onCheckedChange = { onEvent(MeEvent.SetShowTransitCodeButton(it)) }
-                    )
-                    GroupDivider()
-                    DropdownSettingRow(
-                        title = stringResource(Res.string.transit_code),
-                        value = transitCodeLabel(state.preferredTransitCode),
-                        options = TransitCodeProvider.entries,
-                        selected = state.preferredTransitCode,
-                        label = ::transitCodeLabel,
-                        onSelect = { onEvent(MeEvent.SetTransitCode(it)) }
-                    )
-                    GroupDivider()
-                    DropdownSettingRow(
-                        title = stringResource(MeRes.string.me_arrival_alert),
-                        subtitle = stringResource(MeRes.string.me_arrival_alert_desc),
-                        value = alertThresholdLabel(state.alertThresholdStops),
-                        options = ALERT_THRESHOLD_CHOICES,
-                        selected = state.alertThresholdStops,
-                        label = ::alertThresholdLabel,
-                        onSelect = { onEvent(MeEvent.SetAlertThresholdStops(it)) }
-                    )
-                    GroupDivider()
-                    SwitchRow(
-                        title = stringResource(MeRes.string.me_auto_stop_after_boarding),
-                        subtitle = stringResource(MeRes.string.me_auto_stop_after_boarding_desc),
-                        checked = state.autoStopAfterBoarding,
-                        onCheckedChange = { onEvent(MeEvent.SetAutoStopAfterBoarding(it)) }
-                    )
-                    state.backgroundLocationGranted?.let { granted ->
-                        GroupDivider()
-                        SettingRow(
-                            title = stringResource(MeRes.string.me_background_location),
-                            subtitle = stringResource(
-                                if (granted) MeRes.string.me_background_location_desc_on
-                                else MeRes.string.me_background_location_desc_off
-                            ),
-                            value = stringResource(
-                                if (granted) MeRes.string.me_status_chip_on else MeRes.string.me_notify_fix
-                            ),
-                            valueColor = if (granted) null else TrackrTheme.colors.warn,
-                            onClick = { if (!granted) onEvent(MeEvent.RequestBackgroundLocation) }
+                    item {
+                        SwitchRow(
+                            title = stringResource(MeRes.string.me_auto_refresh_location),
+                            subtitle = stringResource(MeRes.string.me_auto_refresh_location_desc),
+                            checked = state.autoRefreshLocation,
+                            onCheckedChange = { onEvent(MeEvent.SetAutoRefreshLocation(it)) }
                         )
                     }
-                    if (state.canExportBoardingTrace) {
-                        GroupDivider()
+                    item {
+                        DropdownSettingRow(
+                            title = stringResource(MeRes.string.me_location_accuracy),
+                            subtitle = stringResource(MeRes.string.me_location_accuracy_desc),
+                            value = nearbyLocationPolicyLabel(state.nearbyLocationPolicy),
+                            options = LOCATION_POLICY_CHOICES,
+                            selected = state.nearbyLocationPolicy,
+                            label = ::nearbyLocationPolicyLabel,
+                            onSelect = { onEvent(MeEvent.SetNearbyLocationPolicy(it)) }
+                        )
+                    }
+                    item {
+                        DropdownSettingRow(
+                            title = stringResource(MeRes.string.me_data_source),
+                            value = engineModeLabel(state.engineMode),
+                            options = EngineMode.entries,
+                            selected = state.engineMode,
+                            label = ::engineModeLabel,
+                            onSelect = { onEvent(MeEvent.SetEngineMode(it)) }
+                        )
+                    }
+                    item {
+                        SwitchRow(
+                            title = stringResource(MeRes.string.me_transit_code_button),
+                            subtitle = stringResource(MeRes.string.me_transit_code_button_desc),
+                            checked = state.showTransitCodeButton,
+                            onCheckedChange = { onEvent(MeEvent.SetShowTransitCodeButton(it)) }
+                        )
+                    }
+                    item {
+                        DropdownSettingRow(
+                            title = stringResource(Res.string.transit_code),
+                            value = transitCodeLabel(state.preferredTransitCode),
+                            options = TransitCodeProvider.entries,
+                            selected = state.preferredTransitCode,
+                            label = ::transitCodeLabel,
+                            onSelect = { onEvent(MeEvent.SetTransitCode(it)) }
+                        )
+                    }
+                    item {
+                        DropdownSettingRow(
+                            title = stringResource(MeRes.string.me_arrival_alert),
+                            subtitle = stringResource(MeRes.string.me_arrival_alert_desc),
+                            value = alertThresholdLabel(state.alertThresholdStops),
+                            options = ALERT_THRESHOLD_CHOICES,
+                            selected = state.alertThresholdStops,
+                            label = ::alertThresholdLabel,
+                            onSelect = { onEvent(MeEvent.SetAlertThresholdStops(it)) }
+                        )
+                    }
+                    item {
+                        SwitchRow(
+                            title = stringResource(MeRes.string.me_auto_stop_after_boarding),
+                            subtitle = stringResource(MeRes.string.me_auto_stop_after_boarding_desc),
+                            checked = state.autoStopAfterBoarding,
+                            onCheckedChange = { onEvent(MeEvent.SetAutoStopAfterBoarding(it)) }
+                        )
+                    }
+                    item(visible = state.backgroundLocationGranted != null) {
+                        state.backgroundLocationGranted?.let { granted ->
+                            SettingRow(
+                                title = stringResource(MeRes.string.me_background_location),
+                                subtitle = stringResource(
+                                    if (granted) MeRes.string.me_background_location_desc_on
+                                    else MeRes.string.me_background_location_desc_off
+                                ),
+                                value = stringResource(
+                                    if (granted) MeRes.string.me_status_chip_on else MeRes.string.me_notify_fix
+                                ),
+                                valueColor = if (granted) null else TrackrTheme.colors.warn,
+                                onClick = { if (!granted) onEvent(MeEvent.RequestBackgroundLocation) }
+                            )
+                        }
+                    }
+                    item(visible = state.canExportBoardingTrace) {
                         SettingRow(
                             title = stringResource(MeRes.string.me_export_boarding_trace),
                             subtitle = stringResource(MeRes.string.me_export_boarding_trace_desc),
                             onClick = { onEvent(MeEvent.ExportBoardingTrace) }
                         )
                     }
-                    GroupDivider()
-                    SwitchRow(
-                        title = stringResource(MeRes.string.me_voice_alerts),
-                        subtitle = stringResource(MeRes.string.me_voice_alerts_desc),
-                        checked = state.voiceAlerts,
-                        onCheckedChange = { onEvent(MeEvent.SetVoiceAlerts(it)) }
-                    )
-                    GroupDivider()
-                    SettingRow(
-                        title = stringResource(MeRes.string.me_reminders),
-                        subtitle = state.remindersSubtitle,
-                        value = if (state.reminders.isEmpty()) stringResource(MeRes.string.me_reminders_none) else stringResource(MeRes.string.me_reminders_count, state.reminders.size),
-                        onClick = { showRemindersSheet = true }
-                    )
+                    item {
+                        SwitchRow(
+                            title = stringResource(MeRes.string.me_voice_alerts),
+                            subtitle = stringResource(MeRes.string.me_voice_alerts_desc),
+                            checked = state.voiceAlerts,
+                            onCheckedChange = { onEvent(MeEvent.SetVoiceAlerts(it)) }
+                        )
+                    }
+                    item {
+                        SettingRow(
+                            title = stringResource(MeRes.string.me_reminders),
+                            subtitle = state.remindersSubtitle,
+                            value = if (state.reminders.isEmpty()) stringResource(MeRes.string.me_reminders_none) else stringResource(MeRes.string.me_reminders_count, state.reminders.size),
+                            onClick = { showRemindersSheet = true }
+                        )
+                    }
                 }
             }
 
             item(key = "group_notification", contentType = "settings_group") {
                 SettingsGroup(title = stringResource(MeRes.string.me_group_notify)) {
-                    SwitchRow(
-                        title = stringResource(MeRes.string.me_live_notify),
-                        subtitle = stringResource(MeRes.string.me_live_notify_desc),
-                        checked = state.isLiveNotificationEnabled,
-                        onCheckedChange = { onEvent(MeEvent.SetLiveNotificationEnabled(it)) }
-                    )
-                    GroupDivider()
-                    SwitchRow(
-                        title = stringResource(MeRes.string.me_lockscreen),
-                        subtitle = if (state.showOnLockScreen) {
-                            stringResource(MeRes.string.me_lockscreen_full)
-                        } else {
-                            stringResource(MeRes.string.me_lockscreen_hidden)
-                        },
-                        checked = state.showOnLockScreen,
-                        onCheckedChange = { onEvent(MeEvent.SetShowOnLockScreen(it)) }
-                    )
-                    // 系统那边把提醒关了 / 降级了：说清楚是哪一项，点一下直达对应设置页
-                    state.notificationHealth?.let { health ->
-                        GroupDivider()
-                        SettingRow(
-                            title = stringResource(MeRes.string.me_notify_broken),
-                            subtitle = when {
-                                !health.notificationsEnabled ->
-                                    stringResource(MeRes.string.me_notify_broken_permission)
-                                !health.alertChannelAudible ->
-                                    stringResource(MeRes.string.me_notify_broken_channel)
-                                else -> stringResource(MeRes.string.me_notify_broken_live)
-                            },
-                            value = stringResource(MeRes.string.me_notify_fix),
-                            valueColor = TrackrTheme.colors.warn,
-                            onClick = { onEvent(MeEvent.OpenAlertChannelSettings) }
+                    item {
+                        SwitchRow(
+                            title = stringResource(MeRes.string.me_live_notify),
+                            subtitle = stringResource(MeRes.string.me_live_notify_desc),
+                            checked = state.isLiveNotificationEnabled,
+                            onCheckedChange = { onEvent(MeEvent.SetLiveNotificationEnabled(it)) }
                         )
                     }
-                    state.liveUpdate?.let { liveUpdate ->
-                        GroupDivider()
-                        SettingRow(
-                            title = stringResource(MeRes.string.me_live_update_name),
-                            subtitle = if (liveUpdate.supported) {
-                                stringResource(MeRes.string.me_live_update_desc)
+                    item {
+                        SwitchRow(
+                            title = stringResource(MeRes.string.me_lockscreen),
+                            subtitle = if (state.showOnLockScreen) {
+                                stringResource(MeRes.string.me_lockscreen_full)
                             } else {
-                                stringResource(MeRes.string.me_status_chip_unsupported)
+                                stringResource(MeRes.string.me_lockscreen_hidden)
                             },
-                            value = when {
-                                !liveUpdate.supported -> stringResource(MeRes.string.me_status_chip_settings)
-                                liveUpdate.allowed -> stringResource(MeRes.string.me_status_chip_on)
-                                else -> stringResource(MeRes.string.me_status_chip_off)
-                            },
-                            valueColor = if (liveUpdate.supported && !liveUpdate.allowed) {
-                                TrackrTheme.colors.warn
-                            } else {
-                                null
-                            },
-                            // 支持但没开：先说明开了有什么用，再去系统设置；已开 / 不支持直接跳设置
-                            onClick = {
-                                if (liveUpdate.supported && !liveUpdate.allowed) {
-                                    showLiveUpdateGuide = true
-                                } else {
-                                    onEvent(MeEvent.OpenLiveUpdateSettings)
-                                }
-                            }
+                            checked = state.showOnLockScreen,
+                            onCheckedChange = { onEvent(MeEvent.SetShowOnLockScreen(it)) }
                         )
+                    }
+                    // 系统那边把提醒关了 / 降级了：说清楚是哪一项，点一下直达对应设置页
+                    item(visible = state.notificationHealth != null) {
+                        state.notificationHealth?.let { health ->
+                            SettingRow(
+                                title = stringResource(MeRes.string.me_notify_broken),
+                                subtitle = when {
+                                    !health.notificationsEnabled ->
+                                        stringResource(MeRes.string.me_notify_broken_permission)
+                                    !health.alertChannelAudible ->
+                                        stringResource(MeRes.string.me_notify_broken_channel)
+                                    else -> stringResource(MeRes.string.me_notify_broken_live)
+                                },
+                                value = stringResource(MeRes.string.me_notify_fix),
+                                valueColor = TrackrTheme.colors.warn,
+                                onClick = { onEvent(MeEvent.OpenAlertChannelSettings) }
+                            )
+                        }
+                    }
+                    item(visible = state.liveUpdate != null) {
+                        state.liveUpdate?.let { liveUpdate ->
+                            SettingRow(
+                                title = stringResource(MeRes.string.me_live_update_name),
+                                subtitle = if (liveUpdate.supported) {
+                                    stringResource(MeRes.string.me_live_update_desc)
+                                } else {
+                                    stringResource(MeRes.string.me_status_chip_unsupported)
+                                },
+                                value = when {
+                                    !liveUpdate.supported -> stringResource(MeRes.string.me_status_chip_settings)
+                                    liveUpdate.allowed -> stringResource(MeRes.string.me_status_chip_on)
+                                    else -> stringResource(MeRes.string.me_status_chip_off)
+                                },
+                                valueColor = if (liveUpdate.supported && !liveUpdate.allowed) {
+                                    TrackrTheme.colors.warn
+                                } else {
+                                    null
+                                },
+                                // 支持但没开：先说明开了有什么用，再去系统设置；已开 / 不支持直接跳设置
+                                onClick = {
+                                    if (liveUpdate.supported && !liveUpdate.allowed) {
+                                        showLiveUpdateGuide = true
+                                    } else {
+                                        onEvent(MeEvent.OpenLiveUpdateSettings)
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
 
             item(key = "group_map", contentType = "settings_group") {
                 SettingsGroup(title = stringResource(MeRes.string.me_group_map)) {
-                    SettingRow(
-                        title = stringResource(MeRes.string.me_amap_title),
-                        subtitle = state.amapKeyStatus,
-                        onClick = { onEvent(MeEvent.OpenAmapKey) },
-                        modifier = Modifier.testTag("row_amap_key"),
-                        subtitleModifier = Modifier.testTag("text_amap_key_status")
-                    )
+                    item {
+                        SettingRow(
+                            title = stringResource(MeRes.string.me_amap_title),
+                            subtitle = state.amapKeyStatus,
+                            onClick = { onEvent(MeEvent.OpenAmapKey) },
+                            modifier = Modifier.testTag("row_amap_key"),
+                            subtitleModifier = Modifier.testTag("text_amap_key_status")
+                        )
+                    }
                 }
             }
 
             item(key = "group_about", contentType = "settings_group") {
                 SettingsGroup(title = stringResource(MeRes.string.me_about_title)) {
-                    SettingRow(
-                        title = stringResource(MeRes.string.me_about_app),
-                        value = state.versionName?.let { stringResource(MeRes.string.me_version, it) },
-                        onClick = { onEvent(MeEvent.OpenAbout) }
-                    )
+                    item {
+                        SettingRow(
+                            title = stringResource(MeRes.string.me_about_app),
+                            value = state.versionName?.let { stringResource(MeRes.string.me_version, it) },
+                            onClick = { onEvent(MeEvent.OpenAbout) }
+                        )
+                    }
                 }
             }
         }
@@ -475,36 +500,25 @@ private val LOCATION_POLICY_CHOICES = listOf(
 
 private fun engineModeLabel(mode: EngineMode): String = mode.displayName
 
-/** 一组设置：小号主色组标题 + 圆角卡片；行之间由调用方放 [GroupDivider] */
+/**
+ * 一组设置：小号主色组标题 + 一组「切开的卡片」。
+ * 组内每项之间只有 2dp、首尾外圆角、中间内圆角（见 [SegmentedGroup]），
+ * 读完是一整块板子，而不是一叠各自独立的白卡。
+ */
 @Composable
 private fun SettingsGroup(
     title: String,
-    content: @Composable ColumnScope.() -> Unit
+    content: SegmentedGroupScope.() -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.kicker,
+            style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 8.dp)
         )
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(
-                containerColor = TrackrTheme.cardContainer
-            ),
-            content = content
-        )
+        SegmentedGroup(content = content)
     }
-}
-
-@Composable
-private fun GroupDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    )
 }
 
 /** 行的左边：标题 + 可选副标题 */
@@ -544,43 +558,48 @@ private fun SettingRow(
     subtitleModifier: Modifier = Modifier,
     dropdown: Boolean = false
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        onClick = onClick,
+        shape = LocalSegmentedShape.current,
+        color = TrackrTheme.cardContainer,
+        modifier = modifier.fillMaxWidth(),
     ) {
-        RowTexts(
-            title = title,
-            subtitle = subtitle,
-            modifier = Modifier.weight(1f),
-            subtitleModifier = subtitleModifier
-        )
-        if (value != null) {
-            Spacer(Modifier.width(12.dp))
-            Surface(
-                shape = TrackrShape.pill,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RowTexts(
+                title = title,
+                subtitle = subtitle,
+                modifier = Modifier.weight(1f),
+                subtitleModifier = subtitleModifier
+            )
+            if (value != null) {
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = valueColor
+                        ?: if (dropdown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                )
+            }
+            // 下拉行不画箭头：值本身就是「这里可以点」，和 KernelSU 一致；只有跳页的行才留 >
+            if (!dropdown) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
-        Spacer(Modifier.width(6.dp))
-        Icon(
-            imageVector = vectorResource(
-                if (dropdown) Res.drawable.ic_arrow_drop_down else Res.drawable.ic_chevron_right
-            ),
-            contentDescription = null,
-            tint = valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-        )
     }
 }
 
@@ -628,24 +647,22 @@ private fun <T> DropdownSettingRow(
                 expanded = expanded,
                 onDismissRequest = { expanded = false }
             ) {
-                options.forEach { option ->
-                    DropdownMenuItem(
+                options.forEachIndexed { index, option ->
+                    SelectableDropdownMenuItem(
                         text = { Text(label(option)) },
+                        selected = option == selected,
                         onClick = {
                             expanded = false
                             if (option != selected) onSelect(option)
                         },
-                        trailingIcon = if (option == selected) {
-                            {
-                                Icon(
-                                    imageVector = TrackrIcons.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        } else {
-                            null
-                        }
+                        shapes = MenuDefaults.itemShape(index = index, count = options.size),
+                        selectedLeadingIcon = {
+                            Icon(
+                                imageVector = TrackrIcons.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                            )
+                        },
                     )
                 }
             }
@@ -662,9 +679,12 @@ private fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // 底色用 background 而不是 Surface：Surface 会套一层 clip，
+    // 圆角一变成非等角（首尾 16dp、中间 4dp）行内的 toggleable 就收不到点击了。
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .background(TrackrTheme.cardContainer, LocalSegmentedShape.current)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -672,7 +692,7 @@ private fun SwitchRow(
     ) {
         RowTexts(title = title, subtitle = subtitle, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null)
+        TrackrSwitch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -809,6 +829,6 @@ private fun ReminderItem(
             )
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = reminder.enabled, onCheckedChange = onToggle)
+        TrackrSwitch(checked = reminder.enabled, onCheckedChange = onToggle)
     }
 }

@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.component.TrackrBottomActionBar
+import com.trackr.core.designsystem.component.TopBarIconButton
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
@@ -107,29 +108,26 @@ fun ReminderEditScreen(
             TopAppBar(
                 title = { Text(text = stringResource(MeRes.string.me_reminder_edit_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { onEvent(ReminderEditEvent.Back) }) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_back),
-                            contentDescription = stringResource(Res.string.action_back)
-                        )
-                    }
+                    TopBarIconButton(
+                        icon = vectorResource(Res.drawable.ic_back),
+                        contentDescription = stringResource(Res.string.action_back),
+                        onClick = { onEvent(ReminderEditEvent.Back) },
+                    )
                 },
                 actions = {
                     if (draft != null) {
-                        IconButton(
+                        TopBarIconButton(
+                            icon = vectorResource(Res.drawable.ic_delete),
+                            contentDescription = stringResource(MeRes.string.me_reminder_delete),
                             onClick = { onEvent(ReminderEditEvent.AskDelete) },
-                            modifier = Modifier.testTag("btn_delete_reminder")
-                        ) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_delete),
-                                contentDescription = stringResource(MeRes.string.me_reminder_delete),
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
+                            modifier = Modifier.testTag("btn_delete_reminder"),
+                            contentColor = MaterialTheme.colorScheme.error,
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
                 )
             )
         },

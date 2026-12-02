@@ -30,6 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.component.ExpressiveCard
+import com.trackr.core.designsystem.component.LocalSegmentedShape
+import com.trackr.core.designsystem.component.SegmentedGroup
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_relocate
 import com.trackr.core.designsystem.resources.ic_chevron_right
@@ -82,16 +84,19 @@ internal fun LazyListScope.nearbySection(state: BusHomeUiState, onEvent: (BusHom
             }
         }
 
-        else -> items(
-            items = state.nearbyCards,
-            key = { it.key },
-            contentType = { "nearby_stop" }
-        ) { stop ->
-            NearbyStopCard(
-                stop = stop,
-                onOpenStop = { onEvent(BusHomeEvent.OpenStop(stop.open)) },
-                onOpenLine = { line -> onEvent(BusHomeEvent.OpenLine(line.open)) }
-            )
+        // 六个站是一组「切开的卡片」：组内 2dp、首尾外圆角
+        else -> item(key = "nearby_list", contentType = "nearby_list") {
+            SegmentedGroup {
+                state.nearbyCards.forEach { stop ->
+                    item {
+                        NearbyStopCard(
+                            stop = stop,
+                            onOpenStop = { onEvent(BusHomeEvent.OpenStop(stop.open)) },
+                            onOpenLine = { line -> onEvent(BusHomeEvent.OpenLine(line.open)) }
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -126,7 +131,7 @@ private fun NearbyStopCard(
             .padding(horizontal = dimens.screenPadding)
             .testTag(BusHomeTags.nearbyStop(stop.key)),
         containerColor = TrackrTheme.cardContainer,
-        cornerRadius = 28.dp,
+        shape = LocalSegmentedShape.current,
     ) {
         Column {
             // 站名行：站名 + 距离/线路数，行尾一个浅色圆形箭头

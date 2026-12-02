@@ -327,7 +327,7 @@ private fun ElderArrivalCard(state: LineDetailUiState, static: LineStatic, onPic
 
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = if (state.isTrackingThisStop) TrackrTheme.colors.goContainer else MaterialTheme.colorScheme.surface,
+        color = if (state.isTrackingThisStop) TrackrTheme.colors.goContainer else TrackrTheme.cardContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(

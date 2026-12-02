@@ -60,6 +60,7 @@ fun ExpressiveCard(
     contentColor: Color = contentColorFor(containerColor),
     cornerRadius: Dp = 28.dp,
     pressedCornerRadius: Dp = 22.dp,
+    shape: Shape? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -74,7 +75,8 @@ fun ExpressiveCard(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "expressiveCardScale",
     )
-    val shape = RoundedCornerShape(radius)
+    // 传了 shape 就固定用它（分段卡片的圆角由位置决定，不做按压变形）
+    val cardShape = shape ?: RoundedCornerShape(radius)
     val scaledModifier = modifier.graphicsLayer {
         scaleX = scale
         scaleY = scale
@@ -84,7 +86,7 @@ fun ExpressiveCard(
         Surface(
             onClick = onClick,
             modifier = scaledModifier,
-            shape = shape,
+            shape = cardShape,
             color = containerColor,
             contentColor = contentColor,
             interactionSource = interactionSource,
@@ -94,7 +96,7 @@ fun ExpressiveCard(
     } else {
         Surface(
             modifier = scaledModifier,
-            shape = shape,
+            shape = cardShape,
             color = containerColor,
             contentColor = contentColor,
         ) {

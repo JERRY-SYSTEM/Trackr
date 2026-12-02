@@ -258,7 +258,7 @@ private fun BusHomeTopBar(
                     Box(
                         modifier = Modifier
                             .size(28.dp)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, TrackrShape.pill),
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, TrackrShape.pill),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -275,7 +275,7 @@ private fun BusHomeTopBar(
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+            scrolledContainerColor = MaterialTheme.colorScheme.background
         )
     )
 }
@@ -290,7 +290,8 @@ private fun SearchEntry(onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = TrackrShape.pill,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        // 白底：背景压深之后 surfaceContainerHigh 和背景几乎同色，搜索条会「消失」
+        color = TrackrTheme.cardContainer,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = dimens.screenPadding)

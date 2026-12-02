@@ -89,6 +89,7 @@ import com.trackr.core.designsystem.resources.ic_plus
 import com.trackr.core.designsystem.resources.ic_place
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.resources.ic_route
+import com.trackr.core.designsystem.component.TopBarIconButton
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.GroupColor
@@ -180,12 +181,11 @@ fun FavoritesEditScreen(
             TopAppBar(
                 title = { Text(text = stringResource(FavoritesRes.string.fav_edit_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { onEvent(FavoritesEditEvent.Back) }) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_back),
-                            contentDescription = stringResource(Res.string.action_back)
-                        )
-                    }
+                    TopBarIconButton(
+                        icon = vectorResource(Res.drawable.ic_back),
+                        contentDescription = stringResource(Res.string.action_back),
+                        onClick = { onEvent(FavoritesEditEvent.Back) },
+                    )
                 },
                 actions = {
                     TextButton(onClick = { onEvent(FavoritesEditEvent.Done) }) {
@@ -193,7 +193,8 @@ fun FavoritesEditScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
                 )
             )
         }

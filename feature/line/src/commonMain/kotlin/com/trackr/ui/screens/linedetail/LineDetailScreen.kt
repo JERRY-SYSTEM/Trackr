@@ -93,6 +93,7 @@ import com.trackr.core.designsystem.resources.ic_star_filled
 import com.trackr.core.designsystem.resources.ic_swap
 import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.designsystem.theme.busColors
+import com.trackr.core.designsystem.component.TopBarIconButton
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusStop
@@ -506,25 +507,29 @@ private fun LineTopBar(
             )
         },
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(imageVector = vectorResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.action_back))
-            }
+            TopBarIconButton(
+                icon = vectorResource(Res.drawable.ic_back),
+                contentDescription = stringResource(Res.string.action_back),
+                onClick = onBack,
+            )
         },
         actions = {
-            IconButton(onClick = onReminder, enabled = actionsEnabled) {
-                Icon(imageVector = vectorResource(Res.drawable.ic_clock), contentDescription = stringResource(LineRes.string.line_detail_reminder))
-            }
-            IconButton(onClick = onToggleFavorite, enabled = actionsEnabled) {
-                Icon(
-                    imageVector = vectorResource(if (isFavorite) Res.drawable.ic_star_filled else Res.drawable.ic_star),
-                    contentDescription = if (isFavorite) stringResource(Res.string.action_unfavorite) else stringResource(Res.string.action_favorite),
-                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            TopBarIconButton(
+                icon = vectorResource(Res.drawable.ic_clock),
+                contentDescription = stringResource(LineRes.string.line_detail_reminder),
+                onClick = { if (actionsEnabled) onReminder() },
+            )
+            TopBarIconButton(
+                icon = vectorResource(if (isFavorite) Res.drawable.ic_star_filled else Res.drawable.ic_star),
+                contentDescription = if (isFavorite) stringResource(Res.string.action_unfavorite) else stringResource(Res.string.action_favorite),
+                onClick = onToggleFavorite,
+                enabled = actionsEnabled,
+                contentColor = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            scrolledContainerColor = MaterialTheme.colorScheme.background,
         )
     )
 }

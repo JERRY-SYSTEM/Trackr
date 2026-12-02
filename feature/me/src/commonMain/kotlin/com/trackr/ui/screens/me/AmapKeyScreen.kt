@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.component.TrackrBottomActionBar
+import com.trackr.core.designsystem.component.TopBarIconButton
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_clear
@@ -99,15 +100,15 @@ fun AmapKeyScreen(
             TopAppBar(
                 title = { Text(text = stringResource(MeRes.string.me_amap_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { onEvent(AmapKeyEvent.Back) }) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_back),
-                            contentDescription = stringResource(Res.string.action_back)
-                        )
-                    }
+                    TopBarIconButton(
+                        icon = vectorResource(Res.drawable.ic_back),
+                        contentDescription = stringResource(Res.string.action_back),
+                        onClick = { onEvent(AmapKeyEvent.Back) },
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
                 )
             )
         },

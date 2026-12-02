@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.component.TopBarIconButton
 import com.trackr.core.designsystem.resources.Res as DsRes
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.ic_back
@@ -74,9 +75,11 @@ fun ThemeSettingsScreen(
             TopAppBar(
                 title = { Text(stringResource(Res.string.theme_title)) },
                 navigationIcon = {
-                    IconButton(onClick = { onEvent(ThemeSettingsEvent.Back) }) {
-                        Icon(vectorResource(DsRes.drawable.ic_back), stringResource(DsRes.string.action_back))
-                    }
+                    TopBarIconButton(
+                        icon = vectorResource(DsRes.drawable.ic_back),
+                        contentDescription = stringResource(DsRes.string.action_back),
+                        onClick = { onEvent(ThemeSettingsEvent.Back) },
+                    )
                 },
             )
         },

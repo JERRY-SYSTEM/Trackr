@@ -1,0 +1,188 @@
+package com.trackr.core.designsystem.component
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.resources.Res
+import com.trackr.core.designsystem.resources.ic_check
+import com.trackr.core.designsystem.resources.ic_close
+import com.trackr.core.designsystem.theme.TrackrTheme
+import org.jetbrains.compose.resources.vectorResource
+
+/**
+ * 分组卡片（照 KernelSU 的 SegmentedList 取值）。
+ *
+ * 同一组里的卡片不是各自独立的圆角矩形：**首尾 16dp、中间 4dp、缝隙 2dp**，
+ * 视觉上是一整块被切开的板子。比「每张卡都 28dp 大圆角 + 8dp 间距」安静得多，
+ * 也更能说明「这几项是一类」。
+ */
+val SegmentedOuterRadius = 16.dp
+val SegmentedInnerRadius = 4.dp
+val SegmentedGap = 2.dp
+
+/** 组内第 [index] 张卡（共 [count] 张）的圆角：只有首尾是外圆角。 */
+fun segmentedShape(index: Int, count: Int): Shape {
+    if (count <= 1) return RoundedCornerShape(SegmentedOuterRadius)
+    val top = if (index == 0) SegmentedOuterRadius else SegmentedInnerRadius
+    val bottom = if (index == count - 1) SegmentedOuterRadius else SegmentedInnerRadius
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** 当前卡片在组内的圆角，由 [SegmentedGroup] 提供。 */
+val LocalSegmentedShape = compositionLocalOf<Shape> { RoundedCornerShape(SegmentedOuterRadius) }
+
+/** [SegmentedGroup] 的作用域：每调用一次 [item] 就是组内一张卡。 */
+class SegmentedGroupScope {
+    internal val items = mutableListOf<@Composable () -> Unit>()
+
+    /**
+     * @param visible 传 false 时这张卡不参与布局（也不占缝隙），
+     *   用于「开关打开才有这一项」的场景，避免留下一条空白卡。
+     */
+    fun item(visible: Boolean = true, content: @Composable () -> Unit) {
+        if (visible) items.add(content)
+    }
+}
+
+/**
+ * 一组卡片：间距 2dp，首尾外圆角、中间内圆角。
+ *
+ * 用法和 KernelSU 一致——组内每张卡都要包在 [item] 里，因为圆角取决于它在组内的位置：
+ * ```
+ * SegmentedGroup {
+ *     item { SegmentedCard { ... } }
+ *     item { SegmentedCard { ... } }
+ * }
+ * ```
+ */
+@Composable
+fun SegmentedGroup(
+    modifier: Modifier = Modifier,
+    content: SegmentedGroupScope.() -> Unit,
+) {
+    val items = SegmentedGroupScope().apply(content).items
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
+        items.forEachIndexed { index, item ->
+            CompositionLocalProvider(LocalSegmentedShape provides segmentedShape(index, items.size)) {
+                item()
+            }
+        }
+    }
+}
+
+/**
+ * 组内的一张卡：底色用 [TrackrTheme.cardContainer]（浅色纯白、深色比背景亮一档），
+ * 圆角取 [LocalSegmentedShape]，不在 [SegmentedGroup] 里时是 16dp 四角。
+ */
+@Composable
+fun SegmentedCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    containerColor: androidx.compose.ui.graphics.Color = TrackrTheme.cardContainer,
+    contentColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = LocalSegmentedShape.current
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = shape,
+            color = containerColor,
+            contentColor = contentColor,
+        ) {
+            Column(content = content)
+        }
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = containerColor,
+            contentColor = contentColor,
+        ) {
+            Column(content = content)
+        }
+    }
+}
+
+/**
+ * 开关：和 KernelSU 一样在滑块里放图标——开是勾、关是叉。
+ * 比纯色圆点多一层「现在是开还是关」的确认，长辈版也更好认。
+ */
+@Composable
+fun TrackrSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        thumbContent = if (checked || enabled) {
+            {
+                Icon(
+                    imageVector = vectorResource(
+                        if (checked) Res.drawable.ic_check else Res.drawable.ic_close
+                    ),
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                )
+            }
+        } else {
+            null
+        },
+        colors = SwitchDefaults.colors(
+            checkedIconColor = MaterialTheme.colorScheme.primary,
+            uncheckedIconColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
+    )
+}
+
+/**
+ * 顶栏上的圆形图标按钮：底色 `surfaceContainerHighest`、图标 `onSurfaceVariant`。
+ * 裸图标在浅色背景上边界感太弱，套一个圈之后和标题、卡片形成同一套「块面」语言。
+ *
+ * @param contentColor 图标色，默认 `onSurfaceVariant`；收藏这种「已选中」状态传主色
+ */
+@Composable
+fun TopBarIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.padding(horizontal = 10.dp),
+        enabled = enabled,
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = contentColor,
+        ),
+    ) {
+        Icon(imageVector = icon, contentDescription = contentDescription)
+    }
+}

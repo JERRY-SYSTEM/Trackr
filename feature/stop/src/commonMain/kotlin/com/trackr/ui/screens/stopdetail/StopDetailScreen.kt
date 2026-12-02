@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +68,9 @@ import com.trackr.core.designsystem.resources.action_favorite
 import com.trackr.core.designsystem.resources.action_retry
 import com.trackr.core.designsystem.resources.action_unfavorite
 import com.trackr.core.designsystem.resources.transit_code
+import com.trackr.core.designsystem.component.LocalSegmentedShape
+import com.trackr.core.designsystem.component.SegmentedGroup
+import com.trackr.core.designsystem.component.TopBarIconButton
 import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.eta
@@ -221,17 +223,21 @@ private fun StopDetailTopBar(state: StopDetailUiState, watch: WatchTogetherUi?, 
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            scrolledContainerColor = MaterialTheme.colorScheme.background,
         ),
         navigationIcon = {
             if (state.selecting) {
-                IconButton(onClick = { onEvent(StopDetailEvent.CancelSelecting) }) {
-                    Icon(TrackrIcons.Close, contentDescription = stringResource(StopRes.string.stop_exit_select))
-                }
+                TopBarIconButton(
+                    icon = TrackrIcons.Close,
+                    contentDescription = stringResource(StopRes.string.stop_exit_select),
+                    onClick = { onEvent(StopDetailEvent.CancelSelecting) },
+                )
             } else {
-                IconButton(onClick = { onEvent(StopDetailEvent.Back) }) {
-                    Icon(TrackrIcons.Back, contentDescription = stringResource(Res.string.action_back))
-                }
+                TopBarIconButton(
+                    icon = TrackrIcons.Back,
+                    contentDescription = stringResource(Res.string.action_back),
+                    onClick = { onEvent(StopDetailEvent.Back) },
+                )
             }
         },
         actions = {
@@ -241,12 +247,12 @@ private fun StopDetailTopBar(state: StopDetailUiState, watch: WatchTogetherUi?, 
             }
             // 「导航到此站」：跳外部地图 App；选线模式里不放（和收藏星标同一条规则）
             if (!state.selecting && state.stops.isNotEmpty()) {
-                IconButton(
+                TopBarIconButton(
+                    icon = TrackrIcons.Navigation,
+                    contentDescription = stringResource(StopRes.string.stop_navigate_to_station),
                     onClick = { onEvent(StopDetailEvent.OpenExternalMap) },
-                    modifier = Modifier.testTag(StopDetailTags.NAVIGATE)
-                ) {
-                    Icon(TrackrIcons.Navigation, contentDescription = stringResource(StopRes.string.stop_navigate_to_station))
-                }
+                    modifier = Modifier.testTag(StopDetailTags.NAVIGATE),
+                )
             }
         }
     )
@@ -255,15 +261,14 @@ private fun StopDetailTopBar(state: StopDetailUiState, watch: WatchTogetherUi?, 
 /** 顶栏 ☆：收藏 / 取消收藏整个站（长辈版站点页按它的设计不放收藏星标） */
 @Composable
 internal fun StationFavoriteButton(isFavorite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onClick, modifier = modifier.testTag(StopDetailTags.STATION_FAVORITE)) {
-        Icon(
-            imageVector = if (isFavorite) TrackrIcons.StarFilled else TrackrIcons.Star,
-            contentDescription = stringResource(
-                if (isFavorite) StopRes.string.stop_unfavorite_station else StopRes.string.stop_favorite_station
-            ),
-            tint = if (isFavorite) MaterialTheme.colorScheme.primary else LocalContentColor.current
-        )
-    }
+    TopBarIconButton(
+        icon = if (isFavorite) TrackrIcons.StarFilled else TrackrIcons.Star,
+        contentDescription = stringResource(
+            if (isFavorite) StopRes.string.stop_unfavorite_station else StopRes.string.stop_favorite_station
+        ),
+        onClick = onClick,
+        modifier = modifier.testTag(StopDetailTags.STATION_FAVORITE),
+    )
 }
 
 /** 站点页的测试 tag */
@@ -393,13 +398,20 @@ private fun LazyListScope.lineItems(state: StopDetailUiState, onEvent: (StopDeta
             )
         }
     } else {
-        items(items = state.rows, key = { it.key }, contentType = { "line_row" }) { row ->
-            StopLineRow(
-                row = row,
-                selecting = state.selecting,
-                checked = row.key in state.selectedLineKeys,
-                onEvent = onEvent
-            )
+        // 同一站的所有线路是一组：整块白板切开的几段（首尾 16dp、中间 4dp、缝隙 2dp）
+        item(key = "line_rows", contentType = "line_rows") {
+            SegmentedGroup {
+                state.rows.forEach { row ->
+                    item {
+                        StopLineRow(
+                            row = row,
+                            selecting = state.selecting,
+                            checked = row.key in state.selectedLineKeys,
+                            onEvent = onEvent
+                        )
+                    }
+                }
+            }
         }
     }
     if (state.selecting) {
@@ -450,85 +462,83 @@ private fun StopLineRow(
     } else {
         ({ onEvent(StopDetailEvent.StartSelectingWith(row.key)) })
     }
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = TrackrTheme.cardContainer,
-        modifier = Modifier.fillMaxWidth()
+    /* 圆角由「在组里的位置」决定（首尾外圆角、中间内圆角），见 SegmentedGroup。
+       底色用 background 而不是 Surface：Surface 会在里面套一层 clip，
+       圆角一变成非等角（16/4）就会把行内 combinedClickable 和右侧 ☆ 的点击一起吃掉。 */
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(TrackrTheme.cardContainer, LocalSegmentedShape.current)
+            .then(
+                if (onClick != null || onLongClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = { onClick?.invoke() },
+                        onLongClickLabel = stringResource(StopRes.string.stop_pick_lines),
+                        onLongClick = onLongClick
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .heightIn(min = 64.dp)
+            .padding(start = 12.dp, end = if (selecting) 14.dp else 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (onClick != null || onLongClick != null) {
-                        Modifier.combinedClickable(
-                            onClick = { onClick?.invoke() },
-                            onLongClickLabel = stringResource(StopRes.string.stop_pick_lines),
-                            onLongClick = onLongClick
-                        )
-                    } else {
-                        Modifier
-                    }
+        if (selecting) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = if (row.selectable) ({ onEvent(StopDetailEvent.ToggleLine(row.key)) }) else null,
+                enabled = row.selectable
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        /* 上下两行：第一行线路号 + 终点，第二行运营时间 + 到站。
+           线路名可能很长（如「盘龙大观园河西旅游专线」），到站也可能是整句状态文字（掌上公交），
+           挤在一行里会把中间压成 0 宽、时间竖着排。第一行只放名字和线路，
+           名字过长时在自己的格子里省略，不再把终点挤走；文字都限一行。 */
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LineBadge(row.lineName, modifier = Modifier.widthIn(max = 200.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (row.endStop.isNotBlank()) "→ ${row.endStop}" else row.lineName,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                .heightIn(min = 64.dp)
-                .padding(start = 12.dp, end = if (selecting) 14.dp else 4.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (selecting) {
-                Checkbox(
-                    checked = checked,
-                    onCheckedChange = if (row.selectable) ({ onEvent(StopDetailEvent.ToggleLine(row.key)) }) else null,
-                    enabled = row.selectable
-                )
-                Spacer(Modifier.width(4.dp))
             }
-            /* 上下两行：第一行线路号 + 终点，第二行运营时间 + 到站。
-               线路名可能很长（如「盘龙大观园河西旅游专线」），到站也可能是整句状态文字（掌上公交），
-               挤在一行里会把中间压成 0 宽、时间竖着排。第一行只放名字和线路，
-               名字过长时在自己的格子里省略，不再把终点挤走；文字都限一行。 */
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LineBadge(row.lineName, modifier = Modifier.widthIn(max = 200.dp))
-                    Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                if (row.hours.isNotBlank() && !selecting) {
                     Text(
-                        text = if (row.endStop.isNotBlank()) "→ ${row.endStop}" else row.lineName,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        text = row.hours,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                } else {
+                    Spacer(Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    if (row.hours.isNotBlank() && !selecting) {
-                        Text(
-                            text = row.hours,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    ArrivalColumn(row.arrival, modifier = Modifier.widthIn(max = 176.dp))
-                }
+                Spacer(Modifier.width(8.dp))
+                ArrivalColumn(row.arrival, modifier = Modifier.widthIn(max = 176.dp))
             }
-            if (!selecting) {
-                IconButton(
-                    onClick = { onEvent(StopDetailEvent.ToggleFavorite(row.key)) },
-                    enabled = row.lineId.isNotBlank()
-                ) {
-                    Icon(
-                        imageVector = if (row.isFavorite) TrackrIcons.StarFilled else TrackrIcons.Star,
-                        contentDescription = if (row.isFavorite) stringResource(Res.string.action_unfavorite) else stringResource(Res.string.action_favorite),
-                        tint = if (row.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        }
+        if (!selecting) {
+            IconButton(
+                onClick = { onEvent(StopDetailEvent.ToggleFavorite(row.key)) },
+                enabled = row.lineId.isNotBlank()
+            ) {
+                Icon(
+                    imageVector = if (row.isFavorite) TrackrIcons.StarFilled else TrackrIcons.Star,
+                    contentDescription = if (row.isFavorite) stringResource(Res.string.action_unfavorite) else stringResource(Res.string.action_favorite),
+                    tint = if (row.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

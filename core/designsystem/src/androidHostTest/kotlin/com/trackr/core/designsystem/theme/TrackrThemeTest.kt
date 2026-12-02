@@ -57,7 +57,7 @@ class TrackrThemeTest {
     fun light_usesExpressivePaletteAndSemanticColors() {
         val c = capture(darkTheme = false)
         assertEquals(Color(0xFF2B5BE3), c.primary)
-        assertEquals(Color(0xFFF5F7FC), c.background)
+        assertEquals(Color(0xFFEDEDF5), c.background)
         assertEquals(LightTrackrColors, c.colors)
         assertEquals(Color(0xFF0B8A4E), c.colors!!.go)
         assertEquals(Color(0xFFA85A00), c.colors!!.warn)
@@ -67,7 +67,7 @@ class TrackrThemeTest {
     fun dark_usesExpressiveDarkPalette() {
         val c = capture(darkTheme = true)
         assertEquals(Color(0xFFB7C4FF), c.primary)
-        assertEquals(Color(0xFF0C0F16), c.background)
+        assertEquals(Color(0xFF0B0D12), c.background)
         assertEquals(DarkTrackrColors, c.colors)
     }
 

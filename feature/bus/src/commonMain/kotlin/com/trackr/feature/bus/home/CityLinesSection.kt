@@ -74,7 +74,7 @@ private fun CityLineRow(line: CityLineUi, onClick: () -> Unit) {
     ExpressiveCard(
         onClick = onClick,
         containerColor = TrackrTheme.cardContainer,
-        cornerRadius = 24.dp,
+        cornerRadius = 16.dp,
         pressedCornerRadius = 18.dp,
         modifier = Modifier
             .fillMaxWidth()

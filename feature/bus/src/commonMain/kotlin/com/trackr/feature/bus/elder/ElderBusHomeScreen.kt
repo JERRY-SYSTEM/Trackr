@@ -278,7 +278,7 @@ private fun ElderSearchEntry(onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
+        color = TrackrTheme.cardContainer,
         border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier
             .fillMaxWidth()
@@ -421,7 +421,7 @@ private fun ElderFavoriteStopCard(row: FavoriteRowUi.Stop, onClick: () -> Unit, 
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
+        color = TrackrTheme.cardContainer,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(ElderBusHomeTags.favorite(row.key))
@@ -459,7 +459,7 @@ private fun ElderFavoriteStationCard(row: FavoriteRowUi.Station, onClick: () -> 
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
+        color = TrackrTheme.cardContainer,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(ElderBusHomeTags.favorite(row.key))
@@ -521,7 +521,7 @@ private fun ElderFavoriteRouteCard(row: FavoriteRowUi.Route, onClick: () -> Unit
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
+        color = TrackrTheme.cardContainer,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ElderButtonHeight)
@@ -580,7 +580,7 @@ private fun ElderNearbyStopCard(stop: NearbyStopUi, onOpenStop: () -> Unit, onOp
     val dimens = TrackrTheme.dimens
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
+        color = TrackrTheme.cardContainer,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(ElderBusHomeTags.nearbyStop(stop.key))

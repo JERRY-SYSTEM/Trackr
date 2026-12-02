@@ -81,6 +81,7 @@ import com.trackr.core.designsystem.resources.ic_plus
 import com.trackr.core.designsystem.resources.ic_walk
 import com.trackr.core.designsystem.resources.ic_warning
 import com.trackr.core.designsystem.resources.more_actions
+import com.trackr.core.designsystem.component.TopBarIconButton
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.CandidateLineRealtimeInfo
@@ -197,22 +198,20 @@ fun RouteDetailScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = { onEvent(RouteDetailEvent.Back) }) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_back),
-                            contentDescription = stringResource(Res.string.action_back)
-                        )
-                    }
+                    TopBarIconButton(
+                        icon = vectorResource(Res.drawable.ic_back),
+                        contentDescription = stringResource(Res.string.action_back),
+                        onClick = { onEvent(RouteDetailEvent.Back) },
+                    )
                 },
                 actions = {
                     if (group != null && !group.isTemporary) {
                         Box {
-                            IconButton(onClick = { showMore = true }) {
-                                Icon(
-                                    imageVector = vectorResource(Res.drawable.ic_more),
-                                    contentDescription = stringResource(Res.string.more_actions)
-                                )
-                            }
+                            TopBarIconButton(
+                                icon = vectorResource(Res.drawable.ic_more),
+                                contentDescription = stringResource(Res.string.more_actions),
+                                onClick = { showMore = true },
+                            )
                             DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(RouteRes.string.route_detail_rename)) },
@@ -235,7 +234,8 @@ fun RouteDetailScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
                 )
             )
         },

@@ -28,13 +28,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -57,7 +54,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +63,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.component.EmptyStateView
+import com.trackr.core.designsystem.component.SegmentedGap
+import com.trackr.core.designsystem.component.SegmentedInnerRadius
+import com.trackr.core.designsystem.component.SegmentedOuterRadius
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
@@ -75,6 +74,7 @@ import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_close
 import com.trackr.core.designsystem.resources.ic_search
+import com.trackr.core.designsystem.component.TopBarIconButton
 import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.kicker
@@ -183,7 +183,7 @@ private fun SearchTopBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
         Row(
@@ -192,9 +192,11 @@ private fun SearchTopBar(
                 .padding(start = dimens.spaceXs, end = dimens.spaceL, top = dimens.spaceS, bottom = dimens.spaceS),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { onEvent(SearchEvent.Back) }) {
-                Icon(imageVector = vectorResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.action_back))
-            }
+            TopBarIconButton(
+                icon = vectorResource(Res.drawable.ic_back),
+                contentDescription = stringResource(Res.string.action_back),
+                onClick = { onEvent(SearchEvent.Back) },
+            )
             OutlinedTextField(
                 value = query,
                 onValueChange = { onEvent(SearchEvent.QueryChanged(it)) },
@@ -212,8 +214,8 @@ private fun SearchTopBar(
                 singleLine = true,
                 shape = CircleShape,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = TrackrTheme.cardContainer,
+                    unfocusedContainerColor = TrackrTheme.cardContainer,
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = Color.Transparent,
                 ),
@@ -315,7 +317,7 @@ private fun HistoryChip(word: String, onClick: () -> Unit, onRemove: () -> Unit)
         modifier = Modifier
             .height(36.dp)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape),
+            .background(TrackrTheme.cardContainer, shape),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -369,7 +371,8 @@ private fun SearchResultList(
             end = dimens.spaceL,
             top = innerPadding.calculateTopPadding(),
             bottom = innerPadding.calculateBottomPadding() + dimens.spaceXl
-        )
+        ),
+        verticalArrangement = Arrangement.spacedBy(SegmentedGap)
     ) {
         items(items = rows, key = { it.key }, contentType = { it.contentType }) { row ->
             when (row) {
@@ -417,7 +420,10 @@ private fun StopRow(row: SearchRow.Stop, onClick: () -> Unit) {
     }
 }
 
-/** 一段里的一行：同一段的行连成一张卡（首行上圆角、末行下圆角，中间分隔线） */
+/**
+ * 一段里的一行：同一段的行是「一整块白板被切成几块」——首行外圆角、末行外圆角、中间内圆角，
+ * 行与行之间留 [SegmentedGap] 的缝隙，不画分隔线（跟设置页、收藏、附近同一套）。
+ */
 @Composable
 private fun ResultRow(
     position: RowPosition,
@@ -425,37 +431,30 @@ private fun ResultRow(
     content: @Composable RowScope.() -> Unit
 ) {
     val dimens = TrackrTheme.dimens
-    val shape = rowShape(RoundedCornerShape(24.dp), position)
-    Column(
+    val shape = rowShape(position)
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(TrackrTheme.cardContainer, shape)
-    ) {
-        if (position == RowPosition.Middle || position == RowPosition.Last) {
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = dimens.spaceL),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 60.dp)
-                .clickable(onClick = onClick)
-                .padding(horizontal = dimens.spaceL, vertical = dimens.spaceM),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(dimens.spaceM),
-            content = content
-        )
-    }
+            .heightIn(min = 60.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = dimens.spaceL, vertical = dimens.spaceM),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(dimens.spaceM),
+        content = content
+    )
 }
 
-private fun rowShape(card: CornerBasedShape, position: RowPosition): Shape = when (position) {
-    RowPosition.Single -> card
-    RowPosition.First -> card.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize)
-    RowPosition.Last -> card.copy(topStart = ZeroCornerSize, topEnd = ZeroCornerSize)
-    RowPosition.Middle -> RectangleShape
+private fun rowShape(position: RowPosition): Shape {
+    val outer = SegmentedOuterRadius
+    val inner = SegmentedInnerRadius
+    return when (position) {
+        RowPosition.Single -> RoundedCornerShape(outer)
+        RowPosition.First -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
+        RowPosition.Middle -> RoundedCornerShape(inner)
+        RowPosition.Last -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)
+    }
 }
 
 @Composable

@@ -278,7 +278,7 @@ private fun ElderResultRow(
     val dimens = TrackrTheme.dimens
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
+        color = TrackrTheme.cardContainer,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(

@@ -75,17 +75,13 @@ fun TrackrTheme(
 /** 主题里 M3 之外的 Token 读取入口。 */
 object TrackrTheme {
     /**
-     * 卡片底色：浅色用 `surfaceContainerLowest`（纯白），深色用 `surfaceContainerHigh`。
-     * 深色里 `surfaceContainerLowest` 和 background 同色，卡片会「消失」——所以不能直接用 M3 的角色。
+     * 卡片底色：`surfaceBright`。浅色是纯白、深色比背景亮两档——
+     * 卡片必须明显「浮」在页面上，这是整套界面的层次基础（KernelSU 也是这么分的）。
      */
     val cardContainer: Color
         @Composable
         @ReadOnlyComposable
-        get() = if (LocalDarkTheme.current) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        }
+        get() = MaterialTheme.colorScheme.surfaceBright
 
     val isDark: Boolean
         @Composable
