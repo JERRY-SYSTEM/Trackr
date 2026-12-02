@@ -77,8 +77,9 @@ interface SettingsRepository {
     val voiceAlerts: StateFlow<Boolean>
 
     /**
-     * 线路按到站先后排（issue #56），默认关（按数据源给的顺序）：站点页和首页附近站卡片共用这一个开关，
-     * 两处各有一个切换，切了会记住。首页「收藏的站」不听它，一直按到站先后排。
+     * 线路按到站先后排（issue #56），默认开（「默认顺序」）：站点页和首页附近站卡片共用这一个开关，
+     * 两处各有一个切换，切了会记住。关掉是「原始顺序」，按数据源给的次序。
+     * 首页「收藏的站」不听它，一直按到站先后排。
      */
     val sortLinesByArrival: StateFlow<Boolean>
 

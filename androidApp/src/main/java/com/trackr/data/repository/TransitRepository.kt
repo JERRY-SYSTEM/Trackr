@@ -110,7 +110,7 @@ class TransitRepository(
 
     private val _voiceAlerts = MutableStateFlow(initial.voiceAlerts ?: false)
     override val voiceAlerts: StateFlow<Boolean> = _voiceAlerts.asStateFlow()
-    private val _sortLinesByArrival = MutableStateFlow(initial.sortLinesByArrival ?: false)
+    private val _sortLinesByArrival = MutableStateFlow(initial.sortLinesByArrival ?: true)
     override val sortLinesByArrival: StateFlow<Boolean> = _sortLinesByArrival.asStateFlow()
     private val _favoritesCurrentCityOnly = MutableStateFlow(initial.favoritesCurrentCityOnly ?: false)
     override val favoritesCurrentCityOnly: StateFlow<Boolean> = _favoritesCurrentCityOnly.asStateFlow()

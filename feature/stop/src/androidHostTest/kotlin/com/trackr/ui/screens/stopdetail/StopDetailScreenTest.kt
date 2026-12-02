@@ -191,10 +191,10 @@ class StopDetailScreenTest {
         setContent(base)
         // 小箭头按钮显示当前排序，点开下拉菜单再选
         composeTestRule.onNodeWithTag(LineSortToggleTags.TRIGGER).assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag(LineSortToggleTags.BY_ARRIVAL).performClick()
+        composeTestRule.onNodeWithTag(LineSortToggleTags.DEFAULT).performClick()
         // 选当前那项不发事件
         composeTestRule.onNodeWithTag(LineSortToggleTags.TRIGGER).performClick()
-        composeTestRule.onNodeWithTag(LineSortToggleTags.DEFAULT).performClick()
+        composeTestRule.onNodeWithTag(LineSortToggleTags.SOURCE).performClick()
         assertEquals(listOf(StopDetailEvent.SetSortByArrival(true)), events)
     }
 

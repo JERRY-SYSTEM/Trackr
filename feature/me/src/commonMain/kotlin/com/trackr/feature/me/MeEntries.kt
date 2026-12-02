@@ -32,7 +32,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 /**
- * 「我的」页签的导航 entry（第 25 步：页面都在 commonMain，Android 和 iOS 同一份）：
+ * 「设置」页签的导航 entry（第 25 步：页面都在 commonMain，Android 和 iOS 同一份）：
  * 我的（根页）、定时提醒编辑、高德 Key、关于。
  */
 fun EntryProviderScope<NavKey>.meEntries(navigator: TrackrNavigator) {
@@ -109,7 +109,7 @@ private fun ReminderEditRoute(viewModel: ReminderEditViewModel, navigator: Track
     }
 
     val back = dropUnlessResumed { navigator.popChildPage() }
-    // 原来提醒列表点一条去线路页；编辑页顶部那一行保留这个入口（在「我的」栈上打开，和原来一样）
+    // 原来提醒列表点一条去线路页；编辑页顶部那一行保留这个入口（在「设置」栈上打开，和原来一样）
     val openLine = dropUnlessResumed {
         // 线路、站这几项编辑页不改，用草稿里的就行
         val reminder = state.draft ?: return@dropUnlessResumed
@@ -125,7 +125,7 @@ private fun ReminderEditRoute(viewModel: ReminderEditViewModel, navigator: Track
         )
     }
 
-    // 保存 / 删除完返回「我的」（提示在「我的」页显示）
+    // 保存 / 删除完返回「设置」（提示在「设置」页显示）
     LaunchedEffect(state.closed) {
         if (state.closed) navigator.popChildPage()
     }

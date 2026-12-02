@@ -258,8 +258,8 @@ class TransitUnitTest {
 
     @Test
     fun testEngineMode_propertiesAndCycles() {
-        assertEquals("掌上公交", com.trackr.core.model.EngineMode.MYGOLBS.shortLabel)
-        assertEquals("车来了", com.trackr.core.model.EngineMode.CHELAILE.shortLabel)
+        assertEquals("恭交数据", com.trackr.core.model.EngineMode.MYGOLBS.shortLabel)
+        assertEquals("来乐数据", com.trackr.core.model.EngineMode.CHELAILE.shortLabel)
     }
 
     @Test

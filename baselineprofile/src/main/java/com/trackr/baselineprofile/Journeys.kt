@@ -9,10 +9,10 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
 
 /**
- * 关键旅程（重构计划 §4.6）：① 冷启动到首页；② 首页滚动；③ 打开线路详情；④ 切到「我的」。
+ * 关键旅程（重构计划 §4.6）：① 冷启动到首页；② 首页滚动；③ 打开线路详情；④ 切到「设置」。
  * Baseline Profile 生成器和 Macrobenchmark 共用。
  *
- * 元素按界面上的文字找（底栏「公交 / 路线 / 我的」、首启「同意并继续」），不加 testTag，不改应用代码。
+ * 元素按界面上的文字找（底栏「公交 / 路线 / 设置」、首启「同意并继续」），不加 testTag，不改应用代码。
  */
 
 /** 被测应用包名；`baselineprofile` 插件会传 `targetAppId`，没传时用正式包名。 */
@@ -31,7 +31,7 @@ private val lineLink: String?
 private const val UI_TIMEOUT_MS = 5_000L
 
 private const val TAB_HOME = "公交"
-private const val TAB_ME = "我的"
+private const val TAB_ME = "设置"
 private const val PRIVACY_ACCEPT = "同意并继续"
 
 /** ① 冷启动并等首页底栏出来；首次安装时先点掉隐私说明。 */
@@ -74,7 +74,7 @@ internal fun MacrobenchmarkScope.openLineDetail() {
     device.wait(Until.hasObject(By.text(TAB_HOME)), UI_TIMEOUT_MS)
 }
 
-/** ④ 点底栏「我的」，等页面出来，再点回「公交」。 */
+/** ④ 点底栏「设置」，等页面出来，再点回「公交」。 */
 internal fun MacrobenchmarkScope.switchToMeAndBack() {
     device.findObject(By.text(TAB_ME))?.click() ?: return
     device.waitForIdle()

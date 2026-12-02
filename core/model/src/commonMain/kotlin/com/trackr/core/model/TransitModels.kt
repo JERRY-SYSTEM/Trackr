@@ -3,23 +3,23 @@ package com.trackr.core.model
 import kotlinx.serialization.Serializable
 
 /**
- * 数据源标识：全国车来了 vs 全国掌上公交
+ * 数据源标识：全国来乐数据 vs 全国恭交数据
  */
 @Serializable
 enum class DataSourceType(val displayName: String) {
-    CHELAILE("车来了"),
-    MYGOLBS("掌上公交"),
-    LENZ("掌上出行")
+    CHELAILE("来乐数据"),
+    MYGOLBS("恭交数据"),
+    LENZ("初心数据")
 }
 
 /**
- * 引擎运行模式：车来了 / 掌上公交 / 掌上出行（朗斯）
+ * 引擎运行模式：来乐数据 / 恭交数据 / 初心数据
  */
 @Serializable
 enum class EngineMode(val displayName: String, val shortLabel: String) {
-    CHELAILE("车来了", "车来了"),
-    MYGOLBS("掌上公交", "掌上公交"),
-    LENZ("掌上出行", "掌上出行")
+    CHELAILE("来乐数据", "来乐数据"),
+    MYGOLBS("恭交数据", "恭交数据"),
+    LENZ("初心数据", "初心数据")
 }
 
 /**

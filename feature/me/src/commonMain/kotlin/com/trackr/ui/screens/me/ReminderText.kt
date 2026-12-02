@@ -3,7 +3,7 @@ package com.trackr.ui.screens.me
 import com.trackr.core.model.ScheduledReminder
 
 /*
- * 定时提醒在「我的」里显示的短文字（v3：「工作日 07:50 · 325」）。
+ * 定时提醒在「设置」里显示的短文字（v3：「工作日 07:50 · 325」）。
  */
 
 private val dayNames = mapOf(1 to "一", 2 to "二", 3 to "三", 4 to "四", 5 to "五", 6 to "六", 7 to "日")

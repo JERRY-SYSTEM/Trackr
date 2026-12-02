@@ -43,7 +43,7 @@
     <string name="me_amap_web_key_optional">高德 Web 服务 Key（可选）</string>
     <string name="me_amap_web_key">高德 Web 服务 Key</string>
     <string name="me_amap_web_key_hint">用于云端公交算路，不绑定包名</string>
-    <string name="me_title">我的</string>
+    <string name="me_title">设置</string>
     <string name="me_group_display">显示</string>
     <string name="me_elder_mode">长辈版</string>
     <string name="me_elder_mode_desc">字更大，按钮更大</string>
@@ -53,7 +53,7 @@
     <string name="me_auto_refresh_location">自动刷新定位</string>
     <string name="me_auto_refresh_location_desc">定时刷新附近站点和收藏的实时到站；关掉后只在下拉刷新时更新，也更少把位置发给数据源</string>
     <string name="me_location_accuracy">位置精度</string>
-    <string name="me_location_accuracy_desc">查询附近站点时发给数据源的坐标精度；距离远近和排序仍按精确定位算</string>
+    <string name="me_location_accuracy_desc">查询附近站点时发给数据源的坐标精度；模糊 = 收敛到约百米网格，距离远近和排序仍按精确定位算</string>
     <string name="me_transit_code_button">显示乘车码按钮</string>
     <string name="me_transit_code_button_desc">关掉后首页、线路页、站点页都不再显示</string>
     <string name="me_arrival_alert">到站前提醒</string>
@@ -106,7 +106,7 @@
     <string name="me_reminder_delete_body">「%1$s」删掉就不会再提醒了。</string>
     <string name="me_reminder_loading">正在读取提醒...</string>
     <string name="me_reminder_gone">这条提醒已经不在了</string>
-    <string name="me_reminder_gone_hint">可能已经在别处删掉了，回「我的」看看现在的提醒。</string>
+    <string name="me_reminder_gone_hint">可能已经在别处删掉了，回「设置」看看现在的提醒。</string>
     <string name="me_reminder_time_hint">%1$s · 点一下改时间</string>
     <string name="me_reminder_change_time">改时间</string>
     <string name="me_reminder_no_alarm_permission">没开「闹钟和提醒」权限，到点只发通知，不会自动开始追踪。</string>

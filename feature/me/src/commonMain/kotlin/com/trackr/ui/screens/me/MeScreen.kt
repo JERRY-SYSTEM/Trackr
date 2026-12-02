@@ -4,6 +4,7 @@ package com.trackr.ui.screens.me
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,31 +23,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,7 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
-import com.trackr.core.designsystem.resources.action_cancel
+import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.transit_code
@@ -75,6 +74,7 @@ import com.trackr.feature.me.resources.me_theme_light
 import com.trackr.feature.me.resources.me_theme_dark
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCodeProvider
+import com.trackr.ui.icons.TrackrIcons
 import com.trackr.feature.me.resources.Res as MeRes
 import com.trackr.feature.me.resources.me_about_app
 import com.trackr.feature.me.resources.me_about_title
@@ -132,8 +132,8 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * 「我的」页（v3）：分组「显示」（长辈版开关）「出行」「通知」「地图」「关于」。
- * 无状态，只有哪个对话框 / Sheet 开着是本地状态。
+ * 「设置」页（v3）：分组「显示」（长辈版开关）「出行」「通知」「地图」「关于」。
+ * 无状态，只有提醒 Sheet 和实时活动说明弹窗开着是本地状态；选项类设置都就地弹下拉菜单。
  */
 @Composable
 fun MeScreen(
@@ -141,11 +141,6 @@ fun MeScreen(
     onEvent: (MeEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showTransitCodeDialog by rememberSaveable { mutableStateOf(false) }
-    var showAlertThresholdDialog by rememberSaveable { mutableStateOf(false) }
-    var showRailModeDialog by rememberSaveable { mutableStateOf(false) }
-    var showEngineModeDialog by rememberSaveable { mutableStateOf(false) }
-    var showLocationAccuracyDialog by rememberSaveable { mutableStateOf(false) }
     var showRemindersSheet by rememberSaveable { mutableStateOf(false) }
     // 状态栏胶囊「去开启」的说明弹窗：只有用户自己点进来时才出现，开始追踪时不弹（issue #29）
     var showLiveUpdateGuide by rememberSaveable { mutableStateOf(false) }
@@ -196,11 +191,14 @@ fun MeScreen(
                         onCheckedChange = { onEvent(MeEvent.SetElderMode(it)) }
                     )
                     GroupDivider()
-                    SettingRow(
+                    DropdownSettingRow(
                         title = stringResource(MeRes.string.me_rail_mode),
                         subtitle = stringResource(MeRes.string.me_rail_mode_desc),
                         value = railModeLabel(state.railMode),
-                        onClick = { showRailModeDialog = true }
+                        options = RailMode.entries,
+                        selected = state.railMode,
+                        label = ::railModeLabel,
+                        onSelect = { onEvent(MeEvent.SetRailMode(it)) }
                     )
                     GroupDivider()
                     SettingRow(
@@ -221,17 +219,23 @@ fun MeScreen(
                         onCheckedChange = { onEvent(MeEvent.SetAutoRefreshLocation(it)) }
                     )
                     GroupDivider()
-                    SettingRow(
+                    DropdownSettingRow(
                         title = stringResource(MeRes.string.me_location_accuracy),
                         subtitle = stringResource(MeRes.string.me_location_accuracy_desc),
                         value = nearbyLocationPolicyLabel(state.nearbyLocationPolicy),
-                        onClick = { showLocationAccuracyDialog = true }
+                        options = LOCATION_POLICY_CHOICES,
+                        selected = state.nearbyLocationPolicy,
+                        label = ::nearbyLocationPolicyLabel,
+                        onSelect = { onEvent(MeEvent.SetNearbyLocationPolicy(it)) }
                     )
                     GroupDivider()
-                    SettingRow(
+                    DropdownSettingRow(
                         title = stringResource(MeRes.string.me_data_source),
                         value = engineModeLabel(state.engineMode),
-                        onClick = { showEngineModeDialog = true }
+                        options = EngineMode.entries,
+                        selected = state.engineMode,
+                        label = ::engineModeLabel,
+                        onSelect = { onEvent(MeEvent.SetEngineMode(it)) }
                     )
                     GroupDivider()
                     SwitchRow(
@@ -241,17 +245,23 @@ fun MeScreen(
                         onCheckedChange = { onEvent(MeEvent.SetShowTransitCodeButton(it)) }
                     )
                     GroupDivider()
-                    SettingRow(
+                    DropdownSettingRow(
                         title = stringResource(Res.string.transit_code),
                         value = transitCodeLabel(state.preferredTransitCode),
-                        onClick = { showTransitCodeDialog = true }
+                        options = TransitCodeProvider.entries,
+                        selected = state.preferredTransitCode,
+                        label = ::transitCodeLabel,
+                        onSelect = { onEvent(MeEvent.SetTransitCode(it)) }
                     )
                     GroupDivider()
-                    SettingRow(
+                    DropdownSettingRow(
                         title = stringResource(MeRes.string.me_arrival_alert),
                         subtitle = stringResource(MeRes.string.me_arrival_alert_desc),
                         value = alertThresholdLabel(state.alertThresholdStops),
-                        onClick = { showAlertThresholdDialog = true }
+                        options = ALERT_THRESHOLD_CHOICES,
+                        selected = state.alertThresholdStops,
+                        label = ::alertThresholdLabel,
+                        onSelect = { onEvent(MeEvent.SetAlertThresholdStops(it)) }
                     )
                     GroupDivider()
                     SwitchRow(
@@ -403,76 +413,6 @@ fun MeScreen(
         )
     }
 
-    if (showTransitCodeDialog) {
-        ChoiceDialog(
-            title = stringResource(Res.string.transit_code),
-            options = TransitCodeProvider.entries,
-            selected = state.preferredTransitCode,
-            label = ::transitCodeLabel,
-            onSelect = {
-                onEvent(MeEvent.SetTransitCode(it))
-                showTransitCodeDialog = false
-            },
-            onDismiss = { showTransitCodeDialog = false }
-        )
-    }
-
-    if (showAlertThresholdDialog) {
-        ChoiceDialog(
-            title = stringResource(MeRes.string.me_arrival_alert),
-            options = ALERT_THRESHOLD_CHOICES,
-            selected = state.alertThresholdStops,
-            label = ::alertThresholdLabel,
-            onSelect = {
-                onEvent(MeEvent.SetAlertThresholdStops(it))
-                showAlertThresholdDialog = false
-            },
-            onDismiss = { showAlertThresholdDialog = false }
-        )
-    }
-
-    if (showRailModeDialog) {
-        ChoiceDialog(
-            title = stringResource(MeRes.string.me_rail_mode),
-            options = RailMode.entries,
-            selected = state.railMode,
-            label = ::railModeLabel,
-            onSelect = {
-                onEvent(MeEvent.SetRailMode(it))
-                showRailModeDialog = false
-            },
-            onDismiss = { showRailModeDialog = false }
-        )
-    }
-
-    if (showEngineModeDialog) {
-        ChoiceDialog(
-            title = stringResource(MeRes.string.me_data_source),
-            options = EngineMode.entries,
-            selected = state.engineMode,
-            label = ::engineModeLabel,
-            onSelect = {
-                onEvent(MeEvent.SetEngineMode(it))
-                showEngineModeDialog = false
-            },
-            onDismiss = { showEngineModeDialog = false }
-        )
-    }
-
-    if (showLocationAccuracyDialog) {
-        ChoiceDialog(
-            title = stringResource(MeRes.string.me_location_accuracy),
-            options = LOCATION_POLICY_CHOICES,
-            selected = state.nearbyLocationPolicy,
-            label = ::nearbyLocationPolicyLabel,
-            onSelect = {
-                onEvent(MeEvent.SetNearbyLocationPolicy(it))
-                showLocationAccuracyDialog = false
-            },
-            onDismiss = { showLocationAccuracyDialog = false }
-        )
-    }
-
     if (showRemindersSheet) {
         RemindersSheet(
             reminders = state.reminders,
@@ -505,7 +445,7 @@ private fun railModeLabel(mode: RailMode): String = when (mode) {
  */
 private fun nearbyLocationPolicyLabel(policy: NearbyLocationPolicy): String = when (policy) {
     NearbyLocationPolicy.PRECISE -> "精确"
-    NearbyLocationPolicy.NEIGHBORHOOD -> "约百米"
+    NearbyLocationPolicy.NEIGHBORHOOD -> "模糊"
     NearbyLocationPolicy.CITY_CENTER -> "仅城市中心"
 }
 
@@ -586,7 +526,8 @@ private fun SettingRow(
     subtitle: String? = null,
     value: String? = null,
     valueColor: Color? = null,
-    subtitleModifier: Modifier = Modifier
+    subtitleModifier: Modifier = Modifier,
+    dropdown: Boolean = false
 ) {
     Row(
         modifier = modifier
@@ -612,11 +553,66 @@ private fun SettingRow(
         }
         Spacer(Modifier.width(4.dp))
         Icon(
-            imageVector = vectorResource(Res.drawable.ic_chevron_right),
+            imageVector = vectorResource(
+                if (dropdown) Res.drawable.ic_arrow_drop_down else Res.drawable.ic_chevron_right
+            ),
             contentDescription = null,
             tint = valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
+    }
+}
+
+/**
+ * 选项行 + 就地下拉菜单：点行弹出，选中即写回并关闭，当前项打勾。
+ * 比原来的单选对话框少一层遮罩，改设置不用来回跳。
+ */
+@Composable
+private fun <T> DropdownSettingRow(
+    title: String,
+    value: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier.fillMaxWidth()) {
+        SettingRow(
+            title = title,
+            subtitle = subtitle,
+            value = value,
+            dropdown = true,
+            onClick = { expanded = true }
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.align(Alignment.TopEnd)
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(label(option)) },
+                    onClick = {
+                        expanded = false
+                        if (option != selected) onSelect(option)
+                    },
+                    trailingIcon = if (option == selected) {
+                        {
+                            Icon(
+                                imageVector = TrackrIcons.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                )
+            }
+        }
     }
 }
 
@@ -641,46 +637,6 @@ private fun SwitchRow(
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = null)
     }
-}
-
-/** 单选对话框：点选项即选中并关闭；只有「取消」按钮 */
-@Composable
-private fun <T> ChoiceDialog(
-    title: String,
-    options: List<T>,
-    selected: T,
-    label: (T) -> String,
-    onSelect: (T) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(modifier = Modifier.selectableGroup()) {
-                options.forEach { option ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .selectable(
-                                selected = option == selected,
-                                role = Role.RadioButton,
-                                onClick = { onSelect(option) }
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = option == selected, onClick = null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(text = label(option), style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) }
-        }
-    )
 }
 
 /** 定时提醒列表：开关在这里，改和删在编辑页 */

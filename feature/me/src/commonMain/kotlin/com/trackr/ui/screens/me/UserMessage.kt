@@ -20,7 +20,7 @@ internal fun List<UserMessage>.plusMessage(text: String): List<UserMessage> =
     this + UserMessage(id = (maxOfOrNull { it.id } ?: 0L) + 1, text = text)
 
 /**
- * 「我的」页签里跨页的提示（Koin single）：编辑页保存 / 删除后马上返回，提示交给「我的」页显示（§3.5：结果走共享的状态，不走回调）。
+ * 「设置」页签里跨页的提示（Koin single）：编辑页保存 / 删除后马上返回，提示交给「设置」页显示（§3.5：结果走共享的状态，不走回调）。
  */
 class MeNotices {
     private val _messages = MutableStateFlow<List<UserMessage>>(emptyList())

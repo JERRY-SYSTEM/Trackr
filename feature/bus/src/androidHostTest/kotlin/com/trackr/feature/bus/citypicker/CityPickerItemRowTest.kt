@@ -55,8 +55,8 @@ class CityPickerItemRowTest {
         composeTestRule.onNodeWithText("广东省").assertIsDisplayed()
         composeTestRule.onNodeWithText("当前").assertIsDisplayed()
         composeTestRule.onNodeWithText("定位").assertIsDisplayed()
-        composeTestRule.onNodeWithText("车来了").assertIsDisplayed()
-        composeTestRule.onNodeWithText("掌上公交").assertIsDisplayed()
+        composeTestRule.onNodeWithText("来乐数据").assertIsDisplayed()
+        composeTestRule.onNodeWithText("恭交数据").assertIsDisplayed()
 
         composeTestRule.onNodeWithText("深圳").performClick()
         assertTrue(clicked)
@@ -83,7 +83,7 @@ class CityPickerItemRowTest {
         }
 
         composeTestRule.onNodeWithText("北京").assertIsDisplayed()
-        composeTestRule.onNodeWithText("车来了").assertIsDisplayed()
+        composeTestRule.onNodeWithText("来乐数据").assertIsDisplayed()
         composeTestRule.onNodeWithText("直辖市").assertDoesNotExist()
         composeTestRule.onNodeWithText("当前").assertDoesNotExist()
         composeTestRule.onNodeWithText("定位").assertDoesNotExist()
@@ -119,6 +119,6 @@ class CityPickerItemRowTest {
         val nameWidth = name.right - name.left
         val nameHeight = name.bottom - name.top
         assertTrue("城市名被挤窄了：宽 $nameWidth，高 $nameHeight", nameWidth > nameHeight)
-        composeTestRule.onNodeWithText("掌上公交").assertIsDisplayed()
+        composeTestRule.onNodeWithText("恭交数据").assertIsDisplayed()
     }
 }

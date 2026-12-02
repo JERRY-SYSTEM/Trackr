@@ -54,5 +54,5 @@
     <string name="theme_preview_track">开始追踪</string>
     <string name="theme_preview_bus">公交</string>
     <string name="theme_preview_route">路线</string>
-    <string name="theme_preview_me">我的</string>
+    <string name="theme_preview_me">设置</string>
 </resources>

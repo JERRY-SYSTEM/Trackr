@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 「我的」页状态（v3 分组：出行、通知、地图、关于）。
+ * 「设置」页状态（v3 分组：出行、通知、地图、关于）。
  *
  * @param alertThresholdStops 到站前提醒：车离上车站还有几站时提醒（1–3）
  * @param remindersSubtitle 「定时提醒」那一行的副标题（最早一条开着的提醒）；没有提醒为 null
@@ -69,7 +69,7 @@ data class MeUiState(
     val userMessages: List<UserMessage> = emptyList()
 )
 
-/** 「我的」页的事件。`Open*` 由 Route 处理（导航），其余交给 [MeViewModel.onEvent] */
+/** 「设置」页的事件。`Open*` 由 Route 处理（导航），其余交给 [MeViewModel.onEvent] */
 sealed interface MeEvent {
     data class SetEngineMode(val mode: EngineMode) : MeEvent
     data class SetTransitCode(val provider: TransitCodeProvider) : MeEvent
