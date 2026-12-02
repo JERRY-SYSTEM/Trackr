@@ -21,7 +21,7 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.ui.resources.Res as UiRes
 import com.trackr.core.ui.resources.ui_sort_default
-import com.trackr.core.ui.resources.ui_sort_source
+import com.trackr.core.ui.resources.ui_sort_line_name
 import com.trackr.ui.icons.TrackrIcons
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -33,13 +33,13 @@ object LineSortToggleTags {
     /** 默认顺序：按到站先后（现在是默认档） */
     const val DEFAULT = "line_sort_default"
 
-    /** 原始顺序：按数据源给的顺序 */
-    const val SOURCE = "line_sort_source"
+    /** 线路名大小顺序：按线路名排（2路 在 10路 前） */
+    const val LINE_NAME = "line_sort_line_name"
 }
 
 /**
- * 线路排序切换（issue #56）：小字「默认顺序 ▾」，点开下拉菜单选「默认顺序」/「原始顺序」，当前项打勾。
- * 「默认顺序」按到站先后（越快到站越靠前），「原始顺序」保持数据源返回的次序。
+ * 线路排序切换（issue #56）：小字「默认顺序 ▾」，点开下拉菜单选「默认顺序」/「线路名大小顺序」，当前项打勾。
+ * 「默认顺序」按到站先后（越快到站越靠前），「线路名大小顺序」按线路名从小到大排。
  * 站点页线路列表上方和首页「附近」标题旁共用；开关存在 `SettingsRepository.sortLinesByArrival`，两处切的是同一个。
  */
 @Composable
@@ -50,7 +50,7 @@ fun LineSortToggle(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val defaultLabel = stringResource(UiRes.string.ui_sort_default)
-    val sourceLabel = stringResource(UiRes.string.ui_sort_source)
+    val lineNameLabel = stringResource(UiRes.string.ui_sort_line_name)
     Box(modifier = modifier) {
         TextButton(
             onClick = { expanded = true },
@@ -58,7 +58,7 @@ fun LineSortToggle(
             modifier = Modifier.testTag(LineSortToggleTags.TRIGGER)
         ) {
             Text(
-                text = if (sortByArrival) defaultLabel else sourceLabel,
+                text = if (sortByArrival) defaultLabel else lineNameLabel,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -74,7 +74,7 @@ fun LineSortToggle(
                 expanded = false
                 if (!sortByArrival) onChange(true)
             }
-            SortOption(sourceLabel, selected = !sortByArrival, tag = LineSortToggleTags.SOURCE) {
+            SortOption(lineNameLabel, selected = !sortByArrival, tag = LineSortToggleTags.LINE_NAME) {
                 expanded = false
                 if (sortByArrival) onChange(false)
             }

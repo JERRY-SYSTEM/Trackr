@@ -5,7 +5,7 @@
     <string name="ui_code_chooser_remember">以后都用这个（可在「设置」里改）</string>
     <string name="ui_elder_show_transit_code">出示乘车码</string>
     <string name="ui_elder_got_it">知道了</string>
-    <!-- 线路排序切换（issue #56，站点页、首页附近站）：「默认顺序」按到站先后，「原始顺序」按数据源给的顺序 -->
+    <!-- 线路排序切换（issue #56，站点页、首页附近站）：「默认顺序」按到站先后，「线路名大小顺序」按线路名排 -->
     <string name="ui_sort_default">默认顺序</string>
-    <string name="ui_sort_source">原始顺序</string>
+    <string name="ui_sort_line_name">线路名大小顺序</string>
 </resources>

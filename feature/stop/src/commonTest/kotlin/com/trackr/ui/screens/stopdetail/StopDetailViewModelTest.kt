@@ -812,14 +812,14 @@ class StopDetailViewModelTest {
         val rows = rowsOf("034", stop, setOf("034_L6_5"), sortByArrival = true)
         assertEquals(listOf("6路", "3路", "5路", "1路", "4路", "2路"), rows.map { it.lineName })
 
-        // 原始顺序（关着）：和以前一样，运营中的在前、收藏的在前，其余按数据源顺序
+        // 线路名大小顺序（关着）：运营中的在前、收藏的在前，其余按线路名排
         val defaultRows = rowsOf("034", stop, setOf("034_L6_5"))
         assertEquals(listOf("6路", "1路", "3路", "4路", "5路", "2路"), defaultRows.map { it.lineName })
     }
 
     @Test
     fun testSortToggle_savesSettingAndReordersRows() = runTest(main.dispatcher) {
-        // 49 路「即将到站」、71 路 8 分钟：测试里的设置默认关（原始顺序），切到「默认顺序」后顺序不变但开关要记住
+        // 49 路「即将到站」、71 路 8 分钟：测试里的设置默认关（线路名大小顺序），切到「默认顺序」后顺序不变但开关要记住
         val viewModel = createViewModel()
         testScheduler.runCurrent()
         assertFalse(viewModel.uiState.value.sortByArrival)

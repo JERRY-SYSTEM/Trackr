@@ -5,6 +5,7 @@ import com.trackr.core.domain.arrival.ArrivalState
 import com.trackr.core.domain.arrival.ArrivalText
 import com.trackr.core.domain.arrival.ArrivalTone
 import com.trackr.core.domain.math.RouteProjectionMath
+import com.trackr.core.domain.sort.LineNameOrder
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.LegPhase
@@ -392,8 +393,12 @@ internal object BusHomeMapper {
     fun nearbyCards(state: BusHomeUiState): List<NearbyStopUi> {
         val cityId = state.currentCity.cityId
         return state.nearbyStops.map { stop ->
-            // 排序切换开着时先到的线在前（issue #56），同样先后时保持接口顺序；关着按接口顺序
-            val lines = if (state.sortNearbyByArrival) stop.lines.sortedBy { arrivalRank(it) } else stop.lines
+            // 排序切换开着时先到的线在前（issue #56），关着按线路名大小排（2路 在 10路 前）
+            val lines = if (state.sortNearbyByArrival) {
+                stop.lines.sortedBy { arrivalRank(it) }
+            } else {
+                stop.lines.sortedWith(compareBy(LineNameOrder) { it.line.displayLineName })
+            }
             NearbyStopUi(
                 key = nearbyKey(stop),
                 name = stop.name,

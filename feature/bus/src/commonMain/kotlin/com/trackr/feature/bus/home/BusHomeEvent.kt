@@ -24,7 +24,7 @@ sealed interface BusHomeEvent {
     data object Refresh : BusHomeEvent
     data object RetryLocation : BusHomeEvent
 
-    /** 「附近」标题旁的排序切换：默认顺序 ↔ 原始顺序（issue #56） */
+    /** 「附近」标题旁的排序切换：默认顺序 ↔ 线路名大小顺序（issue #56） */
     data class SetNearbySortByArrival(val enabled: Boolean) : BusHomeEvent
 
     /** 「收藏」标题旁的按城市筛选：全部城市 ↔ 仅本市（issue #61） */

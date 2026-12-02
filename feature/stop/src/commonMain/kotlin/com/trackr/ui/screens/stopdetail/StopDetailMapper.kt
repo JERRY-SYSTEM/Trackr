@@ -5,6 +5,7 @@ import com.trackr.core.domain.arrival.ArrivalState
 import com.trackr.core.domain.arrival.ArrivalText
 import com.trackr.core.domain.arrival.ArrivalTone
 import com.trackr.core.domain.math.RouteProjectionMath
+import com.trackr.core.domain.sort.LineNameOrder
 import com.trackr.core.model.LegPhase
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.NearbyStopLineStatus
@@ -167,15 +168,15 @@ internal fun isInService(status: NearbyStopLineStatus): Boolean {
 /**
  * 站点页的线路行。排序：运营中的在前、不在运营的在后（傍晚停运的线多，运营中的线不再夹在中间难找）；
  * [sortByArrival] 开着时（issue #56，页面上的排序切换）每一段里先到的在前（[ArrivalText.arrivalRank]）；
- * 再按收藏的在前；其余保持数据源给的顺序（稳定排序）。
+ * 再按收藏的在前；关着时其余按线路名大小排（[LineNameOrder]，`2路` 在 `10路` 前）。
  */
 internal fun rowsOf(
     cityId: String,
     stop: NearbyStop?,
     favoriteIds: Set<String>,
     sortByArrival: Boolean = false
-): List<StopLineRowUi> =
-    stop?.lines.orEmpty().map { status ->
+): List<StopLineRowUi> {
+    val rows = stop?.lines.orEmpty().map { status ->
         val inService = isInService(status)
         val line = status.line
         StopLineRowUi(
@@ -192,8 +193,12 @@ internal fun rowsOf(
             source = line.source
         ) to (inService to if (sortByArrival) ArrivalText.arrivalRank(status.targetOrder, status.approachingBuses, status.statusText) else 0)
     }
-        .sortedWith(compareBy({ !it.second.first }, { it.second.second }, { !it.first.isFavorite }))
-        .map { it.first }
+    val base = compareBy<Pair<StopLineRowUi, Pair<Boolean, Int>>> { !it.second.first }
+        .thenBy { it.second.second }
+        .thenBy { !it.first.isFavorite }
+    val comparator = if (sortByArrival) base else base.thenBy(LineNameOrder) { it.first.lineName }
+    return rows.sortedWith(comparator).map { it.first }
+}
 
 /** 顶栏小字「120米 · 8 条线」 */
 internal fun subtitleOf(stop: NearbyStop?): String {

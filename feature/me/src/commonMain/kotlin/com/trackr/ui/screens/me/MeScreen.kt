@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -51,13 +52,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_chevron_right
@@ -565,7 +571,7 @@ private fun SettingRow(
 
 /**
  * 选项行 + 就地下拉菜单：点行弹出，选中即写回并关闭，当前项打勾。
- * 比原来的单选对话框少一层遮罩，改设置不用来回跳。
+ * 菜单的锚点跟着手指走：按下那一刻的位置就是菜单左上角，而不是固定在行尾或屏幕某个角落。
  */
 @Composable
 private fun <T> DropdownSettingRow(
@@ -579,7 +585,21 @@ private fun <T> DropdownSettingRow(
     subtitle: String? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box(modifier = modifier.fillMaxWidth()) {
+    var tap by remember { mutableStateOf(Offset.Zero) }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            // 只「看」不「吃」指针事件：Initial 阶段记下按下的位置，行本身的点击照常触发
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull()
+                            ?: continue
+                        if (change.pressed && !change.previousPressed) tap = change.position
+                    }
+                }
+            }
+    ) {
         SettingRow(
             title = title,
             subtitle = subtitle,
@@ -587,30 +607,32 @@ private fun <T> DropdownSettingRow(
             dropdown = true,
             onClick = { expanded = true }
         )
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.align(Alignment.TopEnd)
-        ) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(label(option)) },
-                    onClick = {
-                        expanded = false
-                        if (option != selected) onSelect(option)
-                    },
-                    trailingIcon = if (option == selected) {
-                        {
-                            Icon(
-                                imageVector = TrackrIcons.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+        // 零尺寸盒子放在点击处当锚点，菜单就从手指下面弹出
+        Box(modifier = Modifier.offset { IntOffset(tap.x.roundToInt(), tap.y.roundToInt()) }) {
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(label(option)) },
+                        onClick = {
+                            expanded = false
+                            if (option != selected) onSelect(option)
+                        },
+                        trailingIcon = if (option == selected) {
+                            {
+                                Icon(
+                                    imageVector = TrackrIcons.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        } else {
+                            null
                         }
-                    } else {
-                        null
-                    }
-                )
+                    )
+                }
             }
         }
     }

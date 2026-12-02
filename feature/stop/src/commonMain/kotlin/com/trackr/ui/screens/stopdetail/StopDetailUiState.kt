@@ -43,7 +43,7 @@ data class StopDetailUiState(
     val mapChooserApps: List<ExternalMapApp>? = null,
     /** 乘车码圆钮显不显示（「我的」里的开关，和首页、线路页同一个） */
     val showTransitCodeButton: Boolean = true,
-    /** 线路按到站先后排（issue #56）；关时按数据源顺序。和首页附近站同一个开关，切了会记住 */
+    /** 线路按到站先后排（issue #56）；关时按线路名大小排。和首页附近站同一个开关，切了会记住 */
     val sortByArrival: Boolean = false,
     /** 这个站收藏了没有（顶栏 ☆，issue #47） */
     val isStationFavorite: Boolean = false,

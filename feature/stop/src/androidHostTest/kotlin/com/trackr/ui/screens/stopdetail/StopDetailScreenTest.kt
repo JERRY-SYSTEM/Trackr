@@ -194,7 +194,7 @@ class StopDetailScreenTest {
         composeTestRule.onNodeWithTag(LineSortToggleTags.DEFAULT).performClick()
         // 选当前那项不发事件
         composeTestRule.onNodeWithTag(LineSortToggleTags.TRIGGER).performClick()
-        composeTestRule.onNodeWithTag(LineSortToggleTags.SOURCE).performClick()
+        composeTestRule.onNodeWithTag(LineSortToggleTags.LINE_NAME).performClick()
         assertEquals(listOf(StopDetailEvent.SetSortByArrival(true)), events)
     }
 
