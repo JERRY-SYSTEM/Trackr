@@ -46,6 +46,8 @@ class DefaultSettingsRepository private constructor(
     override val sortLinesByArrival: StateFlow<Boolean> = _sortLinesByArrival.asStateFlow()
     private val _favoritesCurrentCityOnly = MutableStateFlow(initial.favoritesCurrentCityOnly ?: false)
     override val favoritesCurrentCityOnly: StateFlow<Boolean> = _favoritesCurrentCityOnly.asStateFlow()
+    private val _favoritesHintDismissed = MutableStateFlow(initial.favoritesHintDismissed ?: false)
+    override val favoritesHintDismissed: StateFlow<Boolean> = _favoritesHintDismissed.asStateFlow()
 
     private val _autoRefreshLocation = MutableStateFlow(initial.autoRefreshLocation ?: true)
     override val autoRefreshLocation: StateFlow<Boolean> = _autoRefreshLocation.asStateFlow()
@@ -140,6 +142,12 @@ class DefaultSettingsRepository private constructor(
     override fun setFavoritesCurrentCityOnly(enabled: Boolean) {
         _favoritesCurrentCityOnly.value = enabled
         writer.enqueue { store.saveFavoritesCurrentCityOnly(enabled) }
+    }
+
+    override fun dismissFavoritesHint() {
+        if (_favoritesHintDismissed.value) return
+        _favoritesHintDismissed.value = true
+        writer.enqueue { store.saveFavoritesHintDismissed(true) }
     }
 
     override fun setAutoRefreshLocation(enabled: Boolean) {

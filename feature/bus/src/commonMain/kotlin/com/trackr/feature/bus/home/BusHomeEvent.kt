@@ -33,6 +33,9 @@ sealed interface BusHomeEvent {
     /** 「收藏」列表底部的展开 / 收起（issue #61） */
     data object ToggleFavoritesExpanded : BusHomeEvent
 
+    /** 收藏栏新手提示卡上的「知道了」：这张卡从此不再出现 */
+    data object DismissFavoritesHint : BusHomeEvent
+
     /** 定位提示里的「去开启」：跳系统位置信息页（总开关 / 定位模式在那里） */
     data object OpenLocationSettings : BusHomeEvent
 

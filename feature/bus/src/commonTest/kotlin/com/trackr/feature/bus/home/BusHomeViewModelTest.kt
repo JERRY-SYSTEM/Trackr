@@ -1207,6 +1207,21 @@ class BusHomeViewModelTest {
         assertEquals(4, viewModel.uiState.value.favoriteRows.size)
     }
 
+    /** 收藏栏提示卡的「知道了」：写进设置，状态跟着变成已隐藏（下次进首页不再出现） */
+    @Test
+    fun testDismissFavoritesHint_persistsAndHidesCard() = runTest(main.dispatcher) {
+        val viewModel = createViewModel()
+        testScheduler.runCurrent()
+
+        assertFalse(viewModel.uiState.value.favoritesHintDismissed)
+
+        viewModel.onEvent(BusHomeEvent.DismissFavoritesHint)
+        testScheduler.runCurrent()
+
+        assertTrue(fakeRepository.settings.favoritesHintDismissed.value)
+        assertTrue(viewModel.uiState.value.favoritesHintDismissed)
+    }
+
     @Test
     fun testToggleFavoritesExpanded_flipsSessionState() = runTest(main.dispatcher) {
         val viewModel = createViewModel()

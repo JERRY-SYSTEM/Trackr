@@ -87,6 +87,14 @@ interface SettingsRepository {
     val favoritesCurrentCityOnly: StateFlow<Boolean>
 
     /**
+     * 首页收藏栏的新手提示卡（「在线路页点 ☆，常坐的车会出现在这里」）已经点过「知道了」，默认 false。
+     *
+     * 点过之后这张卡不再出现：它是教用户怎么收藏的引导，不是收藏为空时的常驻说明——
+     * 老用户看到「一条收藏都没有」时更想要的是安静，而不是每次进首页都被教一遍。
+     */
+    val favoritesHintDismissed: StateFlow<Boolean>
+
+    /**
      * 首页「自动刷新定位」，默认**开**（issue #71）：「我的」里可以关掉，关掉后首页不再定时刷新
      * 附近站与收藏实时，只保留下拉刷新和手动定位——省流量，也少向第三方暴露位置。
      *
@@ -145,6 +153,9 @@ interface SettingsRepository {
     fun setVoiceAlerts(enabled: Boolean)
     fun setSortLinesByArrival(enabled: Boolean)
     fun setFavoritesCurrentCityOnly(enabled: Boolean)
+
+    /** 收藏栏提示卡点「知道了」：只写一次，之后不再显示 */
+    fun dismissFavoritesHint()
     fun setAutoRefreshLocation(enabled: Boolean)
     fun setNearbyLocationPolicy(policy: NearbyLocationPolicy)
 }

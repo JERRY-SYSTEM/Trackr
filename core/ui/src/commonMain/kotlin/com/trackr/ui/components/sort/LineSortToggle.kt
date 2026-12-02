@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
+import com.trackr.core.designsystem.component.TrackrPillButton
 import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.ui.resources.Res as UiRes
 import com.trackr.core.ui.resources.ui_sort_default
@@ -57,33 +58,24 @@ fun LineSortToggle(
     val defaultLabel = stringResource(UiRes.string.ui_sort_default)
     val lineNameLabel = stringResource(UiRes.string.ui_sort_line_name)
     Box(modifier = modifier) {
-        Surface(
+        // 取色跟收藏栏「全部」chip 一致（secondaryContainer + onSecondaryContainer），
+        // 标题右边这一排操作读起来是同一族，而不是一个胶囊配一个纯文字
+        TrackrPillButton(
+            text = if (sortByArrival) defaultLabel else lineNameLabel,
             onClick = { expanded = true },
-            shape = TrackrShape.pill,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag(LineSortToggleTags.TRIGGER),
-        ) {
-            Row(
-                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = if (sortByArrival) defaultLabel else lineNameLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                )
+            trailing = {
                 Icon(
                     imageVector = vectorResource(Res.drawable.ic_arrow_drop_down),
                     contentDescription = null,
                     modifier = Modifier.size(20.dp)
                 )
-            }
-        }
+            },
+        )
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = MaterialTheme.shapes.medium,
+            shape = TrackrShape.menu,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             SortOption(defaultLabel, selected = sortByArrival, tag = LineSortToggleTags.DEFAULT) {

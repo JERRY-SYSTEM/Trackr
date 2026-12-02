@@ -78,6 +78,8 @@ class FakeSettingsRepository(
     override val sortLinesByArrival: StateFlow<Boolean> = _sortLinesByArrival.asStateFlow()
     private val _favoritesCurrentCityOnly = MutableStateFlow(false)
     override val favoritesCurrentCityOnly: StateFlow<Boolean> = _favoritesCurrentCityOnly.asStateFlow()
+    private val _favoritesHintDismissed = MutableStateFlow(false)
+    override val favoritesHintDismissed: StateFlow<Boolean> = _favoritesHintDismissed.asStateFlow()
 
     private val _autoRefreshLocation = MutableStateFlow(true)
     override val autoRefreshLocation: StateFlow<Boolean> = _autoRefreshLocation.asStateFlow()
@@ -166,6 +168,10 @@ class FakeSettingsRepository(
 
     override fun setFavoritesCurrentCityOnly(enabled: Boolean) {
         _favoritesCurrentCityOnly.value = enabled
+    }
+
+    override fun dismissFavoritesHint() {
+        _favoritesHintDismissed.value = true
     }
 
     override fun setAutoRefreshLocation(enabled: Boolean) {

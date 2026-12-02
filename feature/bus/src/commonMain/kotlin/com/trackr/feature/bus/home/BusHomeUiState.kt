@@ -76,6 +76,8 @@ data class BusHomeUiState(
     val sortNearbyByArrival: Boolean = false,
     /** 收藏栏仅显示当前城市的收藏（issue #61）；切了会记住 */
     val favoritesCurrentCityOnly: Boolean = false,
+    /** 收藏栏的新手提示卡（「在线路页点 ☆……」）已经点过「知道了」；点过之后不再显示 */
+    val favoritesHintDismissed: Boolean = false,
     /** 收藏栏是否已展开全部（issue #61）；默认折叠，不持久化 */
     val isFavoritesExpanded: Boolean = false,
     /** 一次性消息（重构计划 §2.1 UDF）：页面显示后回调 [BusHomeEvent.MessageShown] */

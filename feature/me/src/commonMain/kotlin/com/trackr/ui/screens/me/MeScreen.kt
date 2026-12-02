@@ -77,6 +77,7 @@ import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.transit_code
+import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.kicker
 import com.trackr.core.domain.math.NearbyLocationPolicy
@@ -509,19 +510,43 @@ private fun engineModeLabel(mode: EngineMode): String = mode.displayName
  * 一组设置：小号主色组标题 + 一组「切开的卡片」。
  * 组内每项之间只有 2dp、首尾外圆角、中间内圆角（见 [SegmentedGroup]），
  * 读完是一整块板子，而不是一叠各自独立的白卡。
+ *
+ * @param value 组标题右侧的当前值，套一圈 `secondaryContainer` 胶囊——和行右侧的值同一套取色
  */
 @Composable
 internal fun SettingsGroup(
     title: String,
-    content: SegmentedGroupScope.() -> Unit
+    value: String? = null,
+    content: SegmentedGroupScope.() -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 8.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
+            if (value != null) {
+                Surface(
+                    shape = TrackrShape.pill,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
         SegmentedGroup(content = content)
     }
 }
@@ -589,15 +614,22 @@ internal fun SettingRow(
             } else {
                 if (value != null) {
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = valueColor
-                            ?: if (dropdown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
-                    )
+                    // 值套一圈胶囊：和收藏栏「全部」chip 同一套取色（secondaryContainer），
+                    // 一眼能看出「这里是个可选的值」，也不再是一行飘着的蓝字
+                    Surface(
+                        shape = TrackrShape.pill,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = valueColor ?: MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
                 }
                 // 下拉行不画箭头：值本身就是「这里可以点」，和 KernelSU 一致；只有跳页的行才留 >
                 if (!dropdown) {
@@ -654,42 +686,49 @@ private fun <T> DropdownSettingRow(
         )
         // 零尺寸盒子放在点击处当锚点，菜单就从手指下面弹出
         Box(modifier = Modifier.offset { IntOffset(tap.x.roundToInt(), tap.y.roundToInt()) }) {
-            // 照 KernelSU 的结构：Popup 本身不画底（没有描边、没有内边距），
-            // 容器交给 DropdownMenuGroup，选项的圆角跟容器共用同一套 MenuDefaults 形状，
-            // 所以第一项/最后一项的选中色块正好贴着菜单的上下圆角，不会「糊在一起」。
-            DropdownMenuPopup(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
+            // 菜单圆角单独压到 M3 默认的 28dp（= KernelSU 的取值）。
+            // 我们的 Shape 阶梯整体放大过一档（extraLarge = 32dp），MenuDefaults 走 token
+            // 拿到的是 32，会比 KernelSU 圆一圈，所以这里局部覆盖，不动全局形状。
+            MaterialTheme(
+                shapes = MaterialTheme.shapes.copy(extraLarge = TrackrShape.menu),
             ) {
-                DropdownMenuGroup(
-                    shapes = MenuDefaults.groupShape(index = 0, count = 1),
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                // 照 KernelSU 的结构：Popup 本身不画底（没有描边、没有内边距），
+                // 容器交给 DropdownMenuGroup，选项的圆角跟容器共用同一套 MenuDefaults 形状，
+                // 所以第一项/最后一项的选中色块正好贴着菜单的上下圆角，不会「糊在一起」。
+                DropdownMenuPopup(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
                 ) {
-                    options.forEachIndexed { index, option ->
-                        val isSelected = option == selected
-                        SelectableDropdownMenuItem(
-                            selected = isSelected,
-                            onClick = {
-                                expanded = false
-                                if (!isSelected) onSelect(option)
-                            },
-                            text = { Text(text = label(option)) },
-                            shapes = MenuDefaults.itemShape(index = index, count = options.size),
-                            // 选中底色用 secondaryContainer（跟首页 chip、开关选中态同一套），
-                            // 不用默认的 tertiaryContainer——蓝种子下那是粉紫，跟整页不搭
-                            colors = MenuDefaults.selectableItemColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ),
-                            // 只有选中项前面有勾：没选中的文字和勾的左沿对齐，和 KernelSU 一致
-                            selectedLeadingIcon = {
-                                Icon(
-                                    imageVector = TrackrIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                )
-                            },
-                        )
+                    DropdownMenuGroup(
+                        shapes = MenuDefaults.groupShape(index = 0, count = 1),
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    ) {
+                        options.forEachIndexed { index, option ->
+                            val isSelected = option == selected
+                            SelectableDropdownMenuItem(
+                                selected = isSelected,
+                                onClick = {
+                                    expanded = false
+                                    if (!isSelected) onSelect(option)
+                                },
+                                text = { Text(text = label(option)) },
+                                shapes = MenuDefaults.itemShape(index = index, count = options.size),
+                                // 选中底色用 secondaryContainer（跟首页 chip、开关选中态同一套），
+                                // 不用默认的 tertiaryContainer——蓝种子下那是粉紫，跟整页不搭
+                                colors = MenuDefaults.selectableItemColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
+                                // 只有选中项前面有勾：没选中的文字和勾的左沿对齐，和 KernelSU 一致
+                                selectedLeadingIcon = {
+                                    Icon(
+                                        imageVector = TrackrIcons.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }

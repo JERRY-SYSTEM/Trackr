@@ -267,6 +267,25 @@ class BusHomeScreenTest {
         composeTestRule.onNodeWithText("全部").assertDoesNotExist()
     }
 
+    /** 提示卡上的「知道了」：点一下就发事件（仓库记下来，之后这张卡不再出现） */
+    @Test
+    fun favoritesHint_dismissButton_sendsEvent() {
+        setContent(stateOf(withFavorites = false))
+
+        composeTestRule.onNodeWithTag(BusHomeTags.FAVORITES_HINT_DISMISS).performClick()
+
+        assertEquals(BusHomeEvent.DismissFavoritesHint, events.last())
+    }
+
+    /** 点过「知道了」之后，这张卡连文案一起消失 */
+    @Test
+    fun favoritesHint_hiddenAfterDismissed() {
+        setContent(stateOf(withFavorites = false).copy(favoritesHintDismissed = true))
+
+        composeTestRule.onNodeWithText("在线路页点 ☆，常坐的车会出现在这里").assertDoesNotExist()
+        composeTestRule.onNodeWithTag(BusHomeTags.FAVORITES_HINT_DISMISS).assertDoesNotExist()
+    }
+
     @Test
     fun watchTogether_oneCardPerLine_eachOpensItsOwnLine() {
         setContent(stateOf(session = watchSession(lineCount = 3)))

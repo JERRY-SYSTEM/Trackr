@@ -29,7 +29,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import androidx.compose.runtime.Composable
@@ -49,6 +48,7 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_my_location
 import com.trackr.core.designsystem.resources.ic_search
+import com.trackr.core.designsystem.component.TrackrPullToRefreshIndicator
 import com.trackr.core.designsystem.component.SectionTitle
 import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
@@ -77,6 +77,9 @@ internal object BusHomeTags {
     const val FAVORITES_CITY_FILTER_CURRENT = "bus_home_fav_city_current"
     const val FAVORITES_EXPAND_TOGGLE = "bus_home_fav_expand_toggle"
     const val FAVORITES_SHOW_ALL_CITIES = "bus_home_fav_show_all_cities"
+
+    /** 收藏栏新手提示卡上的「知道了」 */
+    const val FAVORITES_HINT_DISMISS = "bus_home_fav_hint_dismiss"
     const val NEARBY_HEADER = "bus_home_nearby_header"
     fun favoriteRow(key: String) = "bus_home_fav_$key"
     fun groupChip(id: String?) = "bus_home_group_${id ?: "all"}"
@@ -149,7 +152,7 @@ fun BusHomeScreen(
             state = pullState,
             modifier = Modifier.fillMaxSize(),
             indicator = {
-                PullToRefreshDefaults.Indicator(
+                TrackrPullToRefreshIndicator(
                     state = pullState,
                     isRefreshing = state.isRefreshing,
                     modifier = Modifier

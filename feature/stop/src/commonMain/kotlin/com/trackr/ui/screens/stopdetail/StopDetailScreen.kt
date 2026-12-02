@@ -46,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ import com.trackr.core.designsystem.resources.action_favorite
 import com.trackr.core.designsystem.resources.action_retry
 import com.trackr.core.designsystem.resources.action_unfavorite
 import com.trackr.core.designsystem.resources.transit_code
+import com.trackr.core.designsystem.component.TrackrPullToRefreshIndicator
 import com.trackr.core.designsystem.component.LocalSegmentedShape
 import com.trackr.core.designsystem.component.SegmentedGroup
 import com.trackr.core.designsystem.component.TopBarIconButton
@@ -136,6 +138,7 @@ fun StopDetailScreen(
             top = innerPadding.calculateTopPadding() + 8.dp,
             bottom = innerPadding.calculateBottomPadding() + 16.dp
         )
+        val pullState = rememberPullToRefreshState()
         when {
             state.isLoading && state.stops.isEmpty() -> CenterMessage(contentPadding) {
                 CircularProgressIndicator()
@@ -156,7 +159,15 @@ fun StopDetailScreen(
             else -> PullToRefreshBox(
                 isRefreshing = state.isPullRefreshing,
                 onRefresh = { onEvent(StopDetailEvent.PullRefresh) },
-                modifier = Modifier.fillMaxSize()
+                state = pullState,
+                modifier = Modifier.fillMaxSize(),
+                indicator = {
+                    TrackrPullToRefreshIndicator(
+                        state = pullState,
+                        isRefreshing = state.isPullRefreshing,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                }
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),

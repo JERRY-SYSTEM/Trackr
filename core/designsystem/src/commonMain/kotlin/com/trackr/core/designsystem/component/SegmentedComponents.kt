@@ -3,6 +3,7 @@ package com.trackr.core.designsystem.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,9 +14,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -28,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.ic_close
+import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import org.jetbrains.compose.resources.vectorResource
 
@@ -201,5 +205,38 @@ fun TopBarIconButton(
         ),
     ) {
         Icon(imageVector = icon, contentDescription = contentDescription)
+    }
+}
+
+/**
+ * 小胶囊按钮：区块标题右侧的「编辑」「默认顺序 ▾」这类轻量操作。
+ *
+ * 取色和收藏栏的「全部」chip（`FilterChip` 选中态）完全一致——`secondaryContainer` 底 +
+ * `onSecondaryContainer` 字，标题右边一排操作读起来是同一族，而不是一个胶囊一个纯文字。
+ */
+@Composable
+fun TrackrPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = TrackrShape.pill,
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = if (trailing == null) 12.dp else 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            trailing?.invoke()
+        }
     }
 }

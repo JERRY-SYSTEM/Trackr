@@ -39,11 +39,10 @@ internal class MaterialAppTabBar : AppTabBar {
         // ShortNavigationBar 内部用 `constraints.constrain(fixed(itemWidth))` 算每个 item 的宽，
         // 外层一旦把 minWidth 撑满，每个 item 都会被顶成整条宽，页签就会互相挤出去。
         Box(modifier = modifier.fillMaxWidth()) {
-            // 底色用卡片色（surfaceBright）而不是默认的 surfaceContainer：
-            // 我们的背景被压深成灰蓝，surfaceContainer 跟背景几乎同色，底栏会「消失」。
-            // 白底通铺在灰背景上，跟卡片是同一套语言。
+            // 底色要比页面背景再深一档（surfaceContainerHighest）：底栏原来跟卡片同色（纯白），
+            // 滑到底部时和卡片糊成一片，分不清哪条是导航。深一档后它是一条「沉下去」的条。
             ShortNavigationBar(
-                containerColor = TrackrTheme.cardContainer,
+                containerColor = TrackrTheme.bottomBarContainer,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 windowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom),
             ) {

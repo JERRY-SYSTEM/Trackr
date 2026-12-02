@@ -257,6 +257,13 @@ class BusHomeViewModel(
             }
         }
 
+        // 收藏栏新手提示卡点过「知道了」没有
+        viewModelScope.launch {
+            settings.favoritesHintDismissed.collect { dismissed ->
+                edit { it.copy(favoritesHintDismissed = dismissed) }
+            }
+        }
+
         // 「自动刷新定位」（issue #71）：关掉后立刻停轮询，重新打开时按当前位置接着刷。
         // drop(1) 只响应**用户真的改了设置**：初始那次发射不算，否则会把 pausePolling() 显式停掉的轮询又拉起来
         viewModelScope.launch {
@@ -278,6 +285,7 @@ class BusHomeViewModel(
             is BusHomeEvent.SetNearbySortByArrival -> settings.setSortLinesByArrival(event.enabled)
             is BusHomeEvent.SetFavoritesCurrentCityOnly -> settings.setFavoritesCurrentCityOnly(event.enabled)
             BusHomeEvent.ToggleFavoritesExpanded -> edit { it.copy(isFavoritesExpanded = !it.isFavoritesExpanded) }
+            BusHomeEvent.DismissFavoritesHint -> settings.dismissFavoritesHint()
             is BusHomeEvent.StopTracking -> stopTracking(event.sessionId, event.watchLineId)
             is BusHomeEvent.SelectGroup -> selectGroup(event.groupId)
             BusHomeEvent.TransitCodeClicked -> onTransitCodeClicked()

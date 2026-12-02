@@ -44,4 +44,13 @@ object TrackrShape {
 
     /** 底部弹层：只圆上面两个角。 */
     val sheet: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+
+    /**
+     * 下拉菜单容器：M3 默认的 extraLarge（28dp）。
+     *
+     * 我们的阶梯整体放大过一档（extraLarge = 32），但菜单是「浮起来的纸片」，
+     * 32 会显得过圆、和 KernelSU 对不上，所以菜单这一处单独取回 28。
+     * 类型是 `RoundedCornerShape`：`MaterialTheme.shapes.copy(extraLarge = …)` 只收 CornerBasedShape。
+     */
+    val menu: RoundedCornerShape = RoundedCornerShape(28.dp)
 }

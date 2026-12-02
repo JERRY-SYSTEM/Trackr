@@ -86,6 +86,23 @@ object TrackrTheme {
         @ReadOnlyComposable
         get() = MaterialTheme.colorScheme.surfaceBright
 
+    /**
+     * 底栏底色：**比页面背景再深一档**，和卡片（纯白/比背景亮）明确分开。
+     *
+     * 之前底栏跟卡片同色，滑到底部时底栏和卡片糊成一片，分不清哪条是导航。
+     * 浅色取 `surfaceContainerHighest`（比背景 surfaceContainer 深），
+     * 深色取 `surfaceContainerLow`（比卡片 surfaceContainer 深、比背景亮），
+     * 两种模式都是「比两侧都沉」的一条。
+     */
+    val bottomBarContainer: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (LocalDarkTheme.current) {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        }
+
     val isDark: Boolean
         @Composable
         @ReadOnlyComposable

@@ -34,5 +34,5 @@ internal actual fun PermissionOnboarding(afterOnboarding: @Composable () -> Unit
 internal actual fun bottomTabIcon(key: ScreenKey): ImageVector = when (key) {
     ScreenKey.Home -> vectorResource(Res.drawable.ic_bus)
     ScreenKey.RoutePlan -> vectorResource(Res.drawable.ic_route)
-    else -> vectorResource(Res.drawable.ic_person)
+    else -> vectorResource(Res.drawable.ic_settings)
 }

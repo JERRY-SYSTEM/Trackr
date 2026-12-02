@@ -22,6 +22,7 @@ class PersistentPreferencesTest {
         first.setAlertThresholdStops(-5)
         first.setShowTransitCodeButton(false)
         first.setFavoritesCurrentCityOnly(true)
+        first.dismissFavoritesHint()
         first.dismissFontScalePrompt()
         first.flushWrites()
         val reopened = DefaultSettingsRepository.create(store, writer)
@@ -33,6 +34,7 @@ class PersistentPreferencesTest {
         assertEquals(AlertThreshold.MIN_STOPS, reopened.alertThresholdStops.value)
         assertFalse(reopened.showTransitCodeButton.value)
         assertTrue(reopened.favoritesCurrentCityOnly.value)
+        assertTrue(reopened.favoritesHintDismissed.value)
         assertTrue(reopened.fontScalePromptDismissed.value)
     }
 
@@ -81,6 +83,7 @@ private class MemoryPreferencesStore(var snapshot: TransitLocalSnapshot = Transi
     override suspend fun saveVoiceAlerts(enabled: Boolean) { snapshot = snapshot.copy(voiceAlerts = enabled) }
     override suspend fun saveSortLinesByArrival(enabled: Boolean) { snapshot = snapshot.copy(sortLinesByArrival = enabled) }
     override suspend fun saveFavoritesCurrentCityOnly(enabled: Boolean) { snapshot = snapshot.copy(favoritesCurrentCityOnly = enabled) }
+    override suspend fun saveFavoritesHintDismissed(dismissed: Boolean) { snapshot = snapshot.copy(favoritesHintDismissed = dismissed) }
     override suspend fun saveAutoRefreshLocation(enabled: Boolean) { snapshot = snapshot.copy(autoRefreshLocation = enabled) }
     override suspend fun saveNearbyLocationPolicy(name: String) { snapshot = snapshot.copy(nearbyLocationPolicy = name) }
     override suspend fun saveNearbyStopsCount(count: Int) { snapshot = snapshot.copy(nearbyStopsCount = count) }

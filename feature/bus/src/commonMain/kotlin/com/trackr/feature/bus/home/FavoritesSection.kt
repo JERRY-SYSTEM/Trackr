@@ -57,8 +57,11 @@ import com.trackr.core.designsystem.resources.action_edit
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_place
+import com.trackr.core.designsystem.resources.ic_star
 import com.trackr.core.designsystem.component.LocalSegmentedShape
 import com.trackr.core.designsystem.component.SegmentedGroup
+import com.trackr.core.designsystem.component.SegmentedOuterRadius
+import com.trackr.core.designsystem.component.TrackrPillButton
 import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.groupAccentColor
@@ -73,6 +76,7 @@ import com.trackr.feature.bus.resources.bus_favorites_empty
 import com.trackr.feature.bus.resources.bus_favorites_expand
 import com.trackr.feature.bus.resources.bus_favorites_group_city_empty
 import com.trackr.feature.bus.resources.bus_favorites_group_empty
+import com.trackr.feature.bus.resources.bus_favorites_hint_dismiss
 import com.trackr.feature.bus.resources.bus_favorites_show_all_cities
 import com.trackr.feature.bus.resources.bus_favorites_title
 import com.trackr.feature.bus.resources.bus_station_icon
@@ -109,10 +113,11 @@ internal fun LazyListScope.favoritesSection(state: BusHomeUiState, onEvent: (Bus
                             )
                         }
                         if (hasAny) {
-                            TextButton(
+                            TrackrPillButton(
+                                text = stringResource(Res.string.action_edit),
                                 onClick = { onEvent(BusHomeEvent.EditFavorites) },
-                                modifier = Modifier.testTag(BusHomeTags.EDIT_FAVORITES)
-                            ) { Text(stringResource(Res.string.action_edit)) }
+                                modifier = Modifier.testTag(BusHomeTags.EDIT_FAVORITES),
+                            )
                         }
                     }
                 }
@@ -127,29 +132,41 @@ internal fun LazyListScope.favoritesSection(state: BusHomeUiState, onEvent: (Bus
     }
 
     if (state.favoriteRows.isEmpty()) {
-        item(key = "fav_empty", contentType = "empty_hint") {
-            val filteredOutByCity = state.favoritesCurrentCityOnly && state.favoriteItems.isNotEmpty() && (
-                state.selectedGroupId == null || state.favoriteItems.any { it.groupId == state.selectedGroupId }
-                )
-            val text = when {
-                state.favoriteItems.isEmpty() -> stringResource(BusRes.string.bus_favorites_empty)
-                filteredOutByCity && state.selectedGroupId == null -> stringResource(BusRes.string.bus_favorites_city_empty)
-                filteredOutByCity -> stringResource(BusRes.string.bus_favorites_group_city_empty)
-                else -> stringResource(BusRes.string.bus_favorites_group_empty)
-            }
-            EmptyHint(
-                text = text,
-                action = if (filteredOutByCity) {
-                    {
-                        TextButton(
-                            onClick = { onEvent(BusHomeEvent.SetFavoritesCurrentCityOnly(false)) },
-                            modifier = Modifier.testTag(BusHomeTags.FAVORITES_SHOW_ALL_CITIES)
-                        ) {
-                            Text(stringResource(BusRes.string.bus_favorites_show_all_cities))
-                        }
-                    }
-                } else null
+        val noFavoritesAtAll = state.favoriteItems.isEmpty()
+        val filteredOutByCity = state.favoritesCurrentCityOnly && state.favoriteItems.isNotEmpty() && (
+            state.selectedGroupId == null || state.favoriteItems.any { it.groupId == state.selectedGroupId }
             )
+        if (noFavoritesAtAll) {
+            // 一条收藏都没有：一张「怎么收藏」的引导卡。点过「知道了」之后连卡带文案都不再出现
+            if (!state.favoritesHintDismissed) {
+                item(key = "fav_hint", contentType = "empty_hint") {
+                    FavoritesHintCard(
+                        text = stringResource(BusRes.string.bus_favorites_empty),
+                        onDismiss = { onEvent(BusHomeEvent.DismissFavoritesHint) }
+                    )
+                }
+            }
+        } else {
+            item(key = "fav_empty", contentType = "empty_hint") {
+                val text = when {
+                    filteredOutByCity && state.selectedGroupId == null -> stringResource(BusRes.string.bus_favorites_city_empty)
+                    filteredOutByCity -> stringResource(BusRes.string.bus_favorites_group_city_empty)
+                    else -> stringResource(BusRes.string.bus_favorites_group_empty)
+                }
+                EmptyHint(
+                    text = text,
+                    action = if (filteredOutByCity) {
+                        {
+                            TextButton(
+                                onClick = { onEvent(BusHomeEvent.SetFavoritesCurrentCityOnly(false)) },
+                                modifier = Modifier.testTag(BusHomeTags.FAVORITES_SHOW_ALL_CITIES)
+                            ) {
+                                Text(stringResource(BusRes.string.bus_favorites_show_all_cities))
+                            }
+                        }
+                    } else null
+                )
+            }
         }
     } else {
         val totalCount = state.favoriteRows.size
@@ -187,7 +204,7 @@ internal fun LazyListScope.favoritesSection(state: BusHomeUiState, onEvent: (Bus
     }
 }
 
-/** 收藏栏按城市筛选下拉（issue #61）：和下方「附近」的 `LineSortToggle` 同款轻量小字 + 下拉菜单 */
+/** 收藏栏按城市筛选下拉（issue #61）：和「编辑」「默认顺序」同一族的胶囊，只是带个下拉箭头 */
 @Composable
 private fun FavoritesCityFilterToggle(
     currentCityOnly: Boolean,
@@ -197,23 +214,18 @@ private fun FavoritesCityFilterToggle(
     val allCitiesLabel = stringResource(BusRes.string.bus_favorites_all_cities)
     val currentCityLabel = stringResource(BusRes.string.bus_favorites_current_city_only)
     Box {
-        TextButton(
+        TrackrPillButton(
+            text = if (currentCityOnly) currentCityLabel else allCitiesLabel,
             onClick = { expanded = true },
-            contentPadding = PaddingValues(start = 8.dp, end = 2.dp),
-            modifier = Modifier.testTag(BusHomeTags.FAVORITES_CITY_FILTER_TRIGGER)
-        ) {
-            Text(
-                text = if (currentCityOnly) currentCityLabel else allCitiesLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (currentCityOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Icon(
-                imageVector = vectorResource(Res.drawable.ic_arrow_drop_down),
-                contentDescription = null,
-                tint = if (currentCityOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+            modifier = Modifier.testTag(BusHomeTags.FAVORITES_CITY_FILTER_TRIGGER),
+            trailing = {
+                Icon(
+                    imageVector = vectorResource(Res.drawable.ic_arrow_drop_down),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+            },
+        )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             CityFilterOption(
                 label = allCitiesLabel,
@@ -520,6 +532,62 @@ internal fun RowCard(
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
+    }
+}
+
+/**
+ * 收藏栏的新手引导卡：一条收藏都没有时出现，告诉用户收藏入口在哪。
+ *
+ * 点「知道了」之后整张卡消失，并且**不再出现**（`SettingsRepository.favoritesHintDismissed`）：
+ * 它是引导，不是收藏为空时的常驻说明——用过一阵子还被天天教一遍会很烦。
+ */
+@Composable
+private fun FavoritesHintCard(text: String, onDismiss: () -> Unit) {
+    val dimens = TrackrTheme.dimens
+    Surface(
+        shape = RoundedCornerShape(SegmentedOuterRadius),
+        color = TrackrTheme.cardContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = dimens.screenPadding)
+    ) {
+        Column(modifier = Modifier.padding(dimens.cardPadding)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = TrackrShape.pill,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = vectorResource(Res.drawable.ic_star),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(dimens.spaceM))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = dimens.spaceM),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TrackrPillButton(
+                    text = stringResource(BusRes.string.bus_favorites_hint_dismiss),
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag(BusHomeTags.FAVORITES_HINT_DISMISS),
+                )
+            }
+        }
     }
 }
 
