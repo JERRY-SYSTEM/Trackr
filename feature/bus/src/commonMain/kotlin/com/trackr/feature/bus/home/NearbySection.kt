@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,8 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.component.ExpressiveCard
-import com.trackr.core.designsystem.component.LocalSegmentedShape
-import com.trackr.core.designsystem.component.SegmentedGroup
+import com.trackr.core.designsystem.component.SegmentedOuterRadius
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_relocate
 import com.trackr.core.designsystem.resources.ic_chevron_right
@@ -48,6 +48,12 @@ import com.trackr.ui.components.arrival.arrivalToneColor
 import com.trackr.ui.components.sort.LineSortToggle
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+
+/** 站与站之间的缝：比组内 2dp 宽，读起来才是两张卡而不是一块板 */
+private val NearbyCardGap = 8.dp
+
+/** 站与站各自独立，四角都是外圆角（16dp），和组内「切开」的卡片区分开 */
+private val NearbyCardShape = RoundedCornerShape(SegmentedOuterRadius)
 
 /**
  * 「附近」：固定 6 个站，每个站一张卡，站名一行点进站点页，下面每条线一行点进线路页。
@@ -84,17 +90,15 @@ internal fun LazyListScope.nearbySection(state: BusHomeUiState, onEvent: (BusHom
             }
         }
 
-        // 六个站是一组「切开的卡片」：组内 2dp、首尾外圆角
+        // 每个站是一张独立的卡：站与站之间本来就没关系，不该读成一整块被切开的板子
         else -> item(key = "nearby_list", contentType = "nearby_list") {
-            SegmentedGroup {
+            Column(verticalArrangement = Arrangement.spacedBy(NearbyCardGap)) {
                 state.nearbyCards.forEach { stop ->
-                    item {
-                        NearbyStopCard(
-                            stop = stop,
-                            onOpenStop = { onEvent(BusHomeEvent.OpenStop(stop.open)) },
-                            onOpenLine = { line -> onEvent(BusHomeEvent.OpenLine(line.open)) }
-                        )
-                    }
+                    NearbyStopCard(
+                        stop = stop,
+                        onOpenStop = { onEvent(BusHomeEvent.OpenStop(stop.open)) },
+                        onOpenLine = { line -> onEvent(BusHomeEvent.OpenLine(line.open)) }
+                    )
                 }
             }
         }
@@ -131,7 +135,7 @@ private fun NearbyStopCard(
             .padding(horizontal = dimens.screenPadding)
             .testTag(BusHomeTags.nearbyStop(stop.key)),
         containerColor = TrackrTheme.cardContainer,
-        shape = LocalSegmentedShape.current,
+        shape = NearbyCardShape,
     ) {
         Column {
             // 站名行：站名 + 距离/线路数，行尾一个浅色圆形箭头

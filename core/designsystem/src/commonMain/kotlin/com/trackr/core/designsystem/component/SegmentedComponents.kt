@@ -17,8 +17,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
@@ -48,6 +52,19 @@ fun segmentedShape(index: Int, count: Int): Shape {
 
 /** 当前卡片在组内的圆角，由 [SegmentedGroup] 提供。 */
 val LocalSegmentedShape = compositionLocalOf<Shape> { RoundedCornerShape(SegmentedOuterRadius) }
+
+/**
+ * 把**画出来的内容**裁进给定形状，包括 `clickable` / `toggleable` 画的按压水波纹。
+ *
+ * 为什么不用 [androidx.compose.ui.draw.clip]：`clip` 是 `graphicsLayer`，它同时会裁掉命中区域，
+ * 非等角圆角（首尾 16、中间 4）的行一裁，行内的 ☆、勾选框就都点不动了。
+ * 这里只用绘制阶段裁切，命中测试保持原样。
+ */
+fun Modifier.clipContentTo(shape: Shape): Modifier = this.drawWithContent {
+    clipPath(Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithContent)) }) {
+        this@drawWithContent.drawContent()
+    }
+}
 
 /** [SegmentedGroup] 的作用域：每调用一次 [item] 就是组内一张卡。 */
 class SegmentedGroupScope {

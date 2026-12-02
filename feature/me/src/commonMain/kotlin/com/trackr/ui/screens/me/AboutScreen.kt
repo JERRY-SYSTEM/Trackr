@@ -2,7 +2,7 @@
 
 package com.trackr.ui.screens.me
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,22 +12,19 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -38,10 +35,15 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.component.SegmentedCard
 import com.trackr.core.designsystem.component.TopBarIconButton
+import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_close
@@ -51,6 +53,7 @@ import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.ic_warning
 import com.trackr.feature.me.resources.Res as MeRes
+import com.trackr.feature.me.resources.me_about_app
 import com.trackr.feature.me.resources.me_about_changelog
 import com.trackr.feature.me.resources.me_about_check_failed
 import com.trackr.feature.me.resources.me_about_check_failed_retry
@@ -115,85 +118,82 @@ fun AboutScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(paddingValues)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            // 应用标识：图标 + 名字 + 版本胶囊，和设置页的分组标题保持同一套节奏
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp),
+                    .padding(top = 8.dp, bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
-                    modifier = Modifier.size(72.dp),
+                    modifier = Modifier
+                        .size(72.dp)
+                        .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(24.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_bus),
-                                contentDescription = stringResource(MeRes.string.me_app_name),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(40.dp)
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = vectorResource(Res.drawable.ic_bus),
+                        contentDescription = stringResource(MeRes.string.me_app_name),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(40.dp)
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
                     text = stringResource(MeRes.string.me_app_name),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                Text(
-                    text = if (state.versionName.isBlank()) stringResource(MeRes.string.me_about_version_unknown) else stringResource(MeRes.string.me_about_version, state.versionName),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Surface(
+                    shape = TrackrShape.pill,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ) {
+                    Text(
+                        text = if (state.versionName.isBlank()) {
+                            stringResource(MeRes.string.me_about_version_unknown)
+                        } else {
+                            stringResource(MeRes.string.me_about_version, state.versionName)
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    if (state.canCheckUpdates) {
-                        UpdateRow(state = state, onClick = { onEvent(AboutEvent.CheckForUpdates) })
-                        DottedDivider()
-                    }
-
+            SettingsGroup(title = "应用信息") {
+                if (state.canCheckUpdates) {
+                    item { UpdateRow(state = state, onClick = { onEvent(AboutEvent.CheckForUpdates) }) }
+                }
+                item {
                     LinkRow(
                         title = "GitHub",
                         value = "5151561/Trackr",
                         badge = "原作者",
                         onClick = { uriHandler.openUri(PROJECT_URL) }
                     )
+                }
+                item { TextRow(title = "友情提醒", value = "完全免费") }
+            }
 
-                    DottedDivider()
-
-                    TextRow(title = "友情提醒", value = "完全免费")
-
-                    DottedDivider()
-
+            SettingsGroup(title = "说明") {
+                item {
                     TextBlock(
                         title = stringResource(MeRes.string.me_about_data_title),
                         body = stringResource(MeRes.string.me_about_data_body)
                     )
-
-                    if (state.showLiveUpdateNote) {
-                        DottedDivider()
+                }
+                if (state.showLiveUpdateNote) {
+                    item {
                         TextBlock(
                             title = stringResource(MeRes.string.me_about_live_title),
                             body = stringResource(MeRes.string.me_about_live_body_1) +
@@ -206,7 +206,7 @@ fun AboutScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp, bottom = 24.dp),
+                    .padding(top = 4.dp, bottom = 24.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -229,151 +229,142 @@ fun AboutScreen(
 @Composable
 private fun UpdateRow(state: AboutUiState, onClick: () -> Unit) {
     val checking = state.update is AboutUpdateUiState.Checking
-    // 检查中别再点出一次，否则状态会被重置成「正在检查」
-    val busy = checking
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = !busy, onClick = onClick)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = stringResource(MeRes.string.me_about_check_update),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        when (val update = state.update) {
-            is AboutUpdateUiState.Checking -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(MeRes.string.me_about_checking),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            is AboutUpdateUiState.HasUpdate -> {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
+    val value: String?
+    val valueColor: Color?
+    when (val update = state.update) {
+        is AboutUpdateUiState.Checking -> {
+            value = null
+            valueColor = null
+        }
+        is AboutUpdateUiState.HasUpdate -> {
+            value = stringResource(MeRes.string.me_about_new_version)
+            valueColor = MaterialTheme.colorScheme.primary
+        }
+        is AboutUpdateUiState.UpToDate -> {
+            value = stringResource(MeRes.string.me_about_up_to_date)
+            valueColor = MaterialTheme.colorScheme.primary
+        }
+        is AboutUpdateUiState.Error -> {
+            value = stringResource(MeRes.string.me_about_check_failed_retry)
+            valueColor = MaterialTheme.colorScheme.error
+        }
+        AboutUpdateUiState.Idle -> {
+            value = stringResource(MeRes.string.me_about_tap_to_check)
+            valueColor = MaterialTheme.colorScheme.primary
+        }
+    }
+    SettingRow(
+        title = stringResource(MeRes.string.me_about_check_update),
+        onClick = onClick,
+        // 值本身就是「这里可以点」，和设置页的下拉行一样不画箭头
+        dropdown = true,
+        value = value,
+        valueColor = valueColor,
+        trailing = if (checking) {
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(MeRes.string.me_about_new_version),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        text = stringResource(MeRes.string.me_about_checking),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            is AboutUpdateUiState.UpToDate -> Text(
-                text = stringResource(MeRes.string.me_about_up_to_date),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            is AboutUpdateUiState.Error -> Text(
-                text = stringResource(MeRes.string.me_about_check_failed_retry),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error
-            )
-            AboutUpdateUiState.Idle -> Text(
-                text = stringResource(MeRes.string.me_about_tap_to_check),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+        } else {
+            null
         }
-    }
+    )
 }
 
 @Composable
 private fun LinkRow(title: String, value: String, badge: String? = null, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary
-        )
-        if (!badge.isNullOrBlank()) {
-            Spacer(modifier = Modifier.width(6.dp))
-            // 和到站卡片上的线路号徽章同一套样式（LineBadge）
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-            ) {
+    SettingRow(
+        title = title,
+        onClick = onClick,
+        dropdown = true,
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = badge,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    overflow = TextOverflow.Ellipsis
                 )
+                if (!badge.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    // 和到站卡片上的线路号徽章同一套样式（LineBadge）
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
             }
+        }
+    )
+}
+
+/** 纯展示的一行（不可点）：和可点的行同一套卡，只是没有水波纹 */
+@Composable
+private fun TextRow(title: String, value: String) {
+    SegmentedCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RowTexts(title = title, subtitle = null, modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+            )
         }
     }
 }
 
-@Composable
-private fun TextRow(title: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
+/** 说明段落：和设置页同一种卡（cardContainer + 组内圆角），不再单独画虚线分隔 */
 @Composable
 private fun TextBlock(title: String, body: String) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    SegmentedCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
-}
-
-@Composable
-private fun DottedDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(vertical = 8.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-    )
 }
 
 /** 更新检查的结果弹窗；Idle / Checking 不弹 */

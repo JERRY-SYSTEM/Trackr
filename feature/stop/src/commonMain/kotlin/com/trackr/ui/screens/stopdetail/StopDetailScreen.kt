@@ -71,6 +71,7 @@ import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.designsystem.component.LocalSegmentedShape
 import com.trackr.core.designsystem.component.SegmentedGroup
 import com.trackr.core.designsystem.component.TopBarIconButton
+import com.trackr.core.designsystem.component.clipContentTo
 import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.eta
@@ -464,81 +465,90 @@ private fun StopLineRow(
     }
     /* 圆角由「在组里的位置」决定（首尾外圆角、中间内圆角），见 SegmentedGroup。
        底色用 background 而不是 Surface：Surface 会在里面套一层 clip，
-       圆角一变成非等角（16/4）就会把行内 combinedClickable 和右侧 ☆ 的点击一起吃掉。 */
-    Row(
+       圆角一变成非等角（16/4）就会把行内 combinedClickable 和右侧 ☆ 的点击一起吃掉。
+       水波纹也得裁进圆角（否则按压时方角会从圆角外溢），所以外面再套一层只负责裁切的 Box：
+       裁的是父节点，行自己的点击不受影响。 */
+    val shape = LocalSegmentedShape.current
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(TrackrTheme.cardContainer, LocalSegmentedShape.current)
-            .then(
-                if (onClick != null || onLongClick != null) {
-                    Modifier.combinedClickable(
-                        onClick = { onClick?.invoke() },
-                        onLongClickLabel = stringResource(StopRes.string.stop_pick_lines),
-                        onLongClick = onLongClick
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .heightIn(min = 64.dp)
-            .padding(start = 12.dp, end = if (selecting) 14.dp else 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(TrackrTheme.cardContainer, shape)
+            .clipContentTo(shape)
     ) {
-        if (selecting) {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = if (row.selectable) ({ onEvent(StopDetailEvent.ToggleLine(row.key)) }) else null,
-                enabled = row.selectable
-            )
-            Spacer(Modifier.width(4.dp))
-        }
-        /* 上下两行：第一行线路号 + 终点，第二行运营时间 + 到站。
-           线路名可能很长（如「盘龙大观园河西旅游专线」），到站也可能是整句状态文字（掌上公交），
-           挤在一行里会把中间压成 0 宽、时间竖着排。第一行只放名字和线路，
-           名字过长时在自己的格子里省略，不再把终点挤走；文字都限一行。 */
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LineBadge(row.lineName, modifier = Modifier.widthIn(max = 200.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (row.endStop.isNotBlank()) "→ ${row.endStop}" else row.lineName,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (onClick != null || onLongClick != null) {
+                        Modifier.combinedClickable(
+                            onClick = { onClick?.invoke() },
+                            onLongClickLabel = stringResource(StopRes.string.stop_pick_lines),
+                            onLongClick = onLongClick
+                        )
+                    } else {
+                        Modifier
+                    }
                 )
+                .heightIn(min = 64.dp)
+                .padding(start = 12.dp, end = if (selecting) 14.dp else 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (selecting) {
+                Checkbox(
+                    checked = checked,
+                    onCheckedChange = if (row.selectable) ({ onEvent(StopDetailEvent.ToggleLine(row.key)) }) else null,
+                    enabled = row.selectable
+                )
+                Spacer(Modifier.width(4.dp))
             }
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                if (row.hours.isNotBlank() && !selecting) {
+            /* 上下两行：第一行线路号 + 终点，第二行运营时间 + 到站。
+               线路名可能很长（如「盘龙大观园河西旅游专线」），到站也可能是整句状态文字（掌上公交），
+               挤在一行里会把中间压成 0 宽、时间竖着排。第一行只放名字和线路，
+               名字过长时在自己的格子里省略，不再把终点挤走；文字都限一行。 */
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LineBadge(row.lineName, modifier = Modifier.widthIn(max = 200.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = row.hours,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = if (row.endStop.isNotBlank()) "→ ${row.endStop}" else row.lineName,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                } else {
-                    Spacer(Modifier.weight(1f))
                 }
-                Spacer(Modifier.width(8.dp))
-                ArrivalColumn(row.arrival, modifier = Modifier.widthIn(max = 176.dp))
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    if (row.hours.isNotBlank() && !selecting) {
+                        Text(
+                            text = row.hours,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    ArrivalColumn(row.arrival, modifier = Modifier.widthIn(max = 176.dp))
+                }
             }
-        }
-        if (!selecting) {
-            IconButton(
-                onClick = { onEvent(StopDetailEvent.ToggleFavorite(row.key)) },
-                enabled = row.lineId.isNotBlank()
-            ) {
-                Icon(
-                    imageVector = if (row.isFavorite) TrackrIcons.StarFilled else TrackrIcons.Star,
-                    contentDescription = if (row.isFavorite) stringResource(Res.string.action_unfavorite) else stringResource(Res.string.action_favorite),
-                    tint = if (row.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (!selecting) {
+                IconButton(
+                    onClick = { onEvent(StopDetailEvent.ToggleFavorite(row.key)) },
+                    enabled = row.lineId.isNotBlank()
+                ) {
+                    Icon(
+                        imageVector = if (row.isFavorite) TrackrIcons.StarFilled else TrackrIcons.Star,
+                        contentDescription = if (row.isFavorite) stringResource(Res.string.action_unfavorite) else stringResource(Res.string.action_favorite),
+                        tint = if (row.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

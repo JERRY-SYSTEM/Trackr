@@ -1,9 +1,8 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package com.trackr.ui.screens.me
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,18 +22,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,6 +71,7 @@ import com.trackr.core.designsystem.component.LocalSegmentedShape
 import com.trackr.core.designsystem.component.SegmentedGroup
 import com.trackr.core.designsystem.component.SegmentedGroupScope
 import com.trackr.core.designsystem.component.TrackrSwitch
+import com.trackr.core.designsystem.component.clipContentTo
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_chevron_right
@@ -507,7 +511,7 @@ private fun engineModeLabel(mode: EngineMode): String = mode.displayName
  * 读完是一整块板子，而不是一叠各自独立的白卡。
  */
 @Composable
-private fun SettingsGroup(
+internal fun SettingsGroup(
     title: String,
     content: SegmentedGroupScope.() -> Unit
 ) {
@@ -524,7 +528,7 @@ private fun SettingsGroup(
 
 /** 行的左边：标题 + 可选副标题 */
 @Composable
-private fun RowTexts(
+internal fun RowTexts(
     title: String,
     subtitle: String?,
     modifier: Modifier = Modifier,
@@ -547,9 +551,9 @@ private fun RowTexts(
     }
 }
 
-/** 可点的行：标题、副标题，右边值 + 箭头 */
+/** 可点的行：标题、副标题，右边值 + 箭头（[trailing] 给了就整块换掉右侧内容） */
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -557,7 +561,8 @@ private fun SettingRow(
     value: String? = null,
     valueColor: Color? = null,
     subtitleModifier: Modifier = Modifier,
-    dropdown: Boolean = false
+    dropdown: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null
 ) {
     Surface(
         onClick = onClick,
@@ -578,27 +583,32 @@ private fun SettingRow(
                 modifier = Modifier.weight(1f),
                 subtitleModifier = subtitleModifier
             )
-            if (value != null) {
+            if (trailing != null) {
                 Spacer(Modifier.width(12.dp))
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = valueColor
-                        ?: if (dropdown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                )
-            }
-            // 下拉行不画箭头：值本身就是「这里可以点」，和 KernelSU 一致；只有跳页的行才留 >
-            if (!dropdown) {
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    imageVector = vectorResource(Res.drawable.ic_chevron_right),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
+                trailing()
+            } else {
+                if (value != null) {
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = valueColor
+                            ?: if (dropdown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                    )
+                }
+                // 下拉行不画箭头：值本身就是「这里可以点」，和 KernelSU 一致；只有跳页的行才留 >
+                if (!dropdown) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }
@@ -644,53 +654,43 @@ private fun <T> DropdownSettingRow(
         )
         // 零尺寸盒子放在点击处当锚点，菜单就从手指下面弹出
         Box(modifier = Modifier.offset { IntOffset(tap.x.roundToInt(), tap.y.roundToInt()) }) {
-            DropdownMenu(
+            // 照 KernelSU 的结构：Popup 本身不画底（没有描边、没有内边距），
+            // 容器交给 DropdownMenuGroup，选项的圆角跟容器共用同一套 MenuDefaults 形状，
+            // 所以第一项/最后一项的选中色块正好贴着菜单的上下圆角，不会「糊在一起」。
+            DropdownMenuPopup(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                // 菜单必须明确「浮」在页面上：页面和卡片都是浅色，靠白底 + 阴影 + 细描边分层次。
-                // 默认的 surfaceContainer 跟页面同色，会和背景糊成一片。
-                shape = RoundedCornerShape(16.dp),
-                containerColor = TrackrTheme.cardContainer,
-                tonalElevation = 0.dp,
-                shadowElevation = 8.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                options.forEachIndexed { index, option ->
-                    val isSelected = option == selected
-                    // 选中项用 secondaryContainer 圆角块 + 勾（跟首页 chip 同一套颜色）。
-                    // 不用 SelectableDropdownMenuItem：它的选中底是 tertiaryContainer 的胶囊，
-                    // 跟蓝主题不搭，也和方块菜单「黏」在一起。
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = label(option),
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                        },
-                        onClick = {
-                            expanded = false
-                            if (!isSelected) onSelect(option)
-                        },
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .background(
-                                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                shape = RoundedCornerShape(12.dp),
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShape(index = 0, count = 1),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                ) {
+                    options.forEachIndexed { index, option ->
+                        val isSelected = option == selected
+                        SelectableDropdownMenuItem(
+                            selected = isSelected,
+                            onClick = {
+                                expanded = false
+                                if (!isSelected) onSelect(option)
+                            },
+                            text = { Text(text = label(option)) },
+                            shapes = MenuDefaults.itemShape(index = index, count = options.size),
+                            // 选中底色用 secondaryContainer（跟首页 chip、开关选中态同一套），
+                            // 不用默认的 tertiaryContainer——蓝种子下那是粉紫，跟整页不搭
+                            colors = MenuDefaults.selectableItemColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             ),
-                        leadingIcon = {
-                            // 没选中也占住图标位，选项文字才不会左右跳
-                            if (isSelected) {
+                            // 只有选中项前面有勾：没选中的文字和勾的左沿对齐，和 KernelSU 一致
+                            selectedLeadingIcon = {
                                 Icon(
                                     imageVector = TrackrIcons.Check,
                                     contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
                                 )
-                            } else {
-                                Spacer(Modifier.size(20.dp))
-                            }
-                        },
-                    )
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -708,10 +708,13 @@ private fun SwitchRow(
 ) {
     // 底色用 background 而不是 Surface：Surface 会套一层 clip，
     // 圆角一变成非等角（首尾 16dp、中间 4dp）行内的 toggleable 就收不到点击了。
+    // 但 background 自己不裁水波纹，必须补一层「只裁绘制、不裁命中」的裁剪，否则涟漪会从圆角外溢。
+    val shape = LocalSegmentedShape.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(TrackrTheme.cardContainer, LocalSegmentedShape.current)
+            .background(TrackrTheme.cardContainer, shape)
+            .clipContentTo(shape)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
