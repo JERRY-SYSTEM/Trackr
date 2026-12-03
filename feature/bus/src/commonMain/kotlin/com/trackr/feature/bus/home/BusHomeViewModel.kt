@@ -444,8 +444,8 @@ class BusHomeViewModel(
                     val shouldSwitchCity = switchCity || !settings.hasSavedCity.value
                     if (resolvedCity != null && shouldSwitchCity) {
                         // 定位到单数据源县级城市（如掌上公交独有的北流、掌上出行独有的范县）时，
-                        // 自动切到支持该城市的数据源，避免停在不支持该县的源导致附近站为空（Issue #57）。
-                        ensureSupportedEngine(resolvedCity)
+                        // 这一城临时换到支持它的数据源（engineModeFor 在查询时算），
+                        // 免得停在不支持该县的源上导致附近站为空（Issue #57）；默认数据源不动。
                         settings.selectCity(resolvedCity)
                         edit {
                             it.copy(
@@ -667,9 +667,14 @@ class BusHomeViewModel(
                 ProvinceCityCatalog.getCityCenterCoordinates(city.cityName)
             }
 
-            // 三个数据源对城市的覆盖是重叠 + 互补的：当前源支持就留着，
-            // 不支持就切到能查这个城市的第一顺位源（车来了 > 掌上公交 > 掌上出行）。
-            ensureSupportedEngine(city)
+            // 三个数据源对城市的覆盖是重叠 + 互补的：当前源不支持这个城市时，这一城临时换源，
+            // 但**不改**用户选的默认数据源（改了以后回到自己城市就一直在用别家）。
+            // 实际换源由 SettingsRepository.engineModeFor(city) 在查询时算，这里只负责说一声。
+            val preferred = settings.engineMode.value
+            val engineForCity = settings.engineModeFor(city)
+            if (engineForCity != preferred) {
+                addMessage(engineSwitchedMessage(city, preferred, engineForCity))
+            }
 
             edit {
                 it.copy(
@@ -692,25 +697,9 @@ class BusHomeViewModel(
         }
     }
 
-    /** 若当前数据源不支持目标城市，切到能查该城市的第一顺位数据源 */
-    private fun ensureSupportedEngine(city: TransitCity) {
-        val supportedEngines = supportedEnginesOf(city)
-        if (supportedEngines.isNotEmpty() && settings.engineMode.value !in supportedEngines) {
-            setEngineMode(supportedEngines.first())
-        }
-    }
-
-    /**
-     * 这个城市能被哪些数据源查到，按优先级排列。
-     *
-     * 车来了 / 掌上公交看城市编码，掌上出行看服务器；县级城市只有掌上出行有。
-     * 顺序即「都支持时优先用哪个」：车来了 > 掌上公交 > 掌上出行。
-     */
-    private fun supportedEnginesOf(city: TransitCity): List<EngineMode> = buildList {
-        if (city.cityId.isNotBlank()) add(EngineMode.CHELAILE)
-        if (!city.mygolbsCityCode.isNullOrBlank()) add(EngineMode.MYGOLBS)
-        if (!city.lenzServerIp.isNullOrBlank()) add(EngineMode.LENZ)
-    }
+    /** 「默认数据源不支持这个城市，这一城临时换了源」的说明，说清设置没被改 */
+    private fun engineSwitchedMessage(city: TransitCity, preferred: EngineMode, actual: EngineMode): String =
+        "${city.cityName}查不到${preferred.displayName}的数据，已临时改用${actual.displayName}（默认数据源没有改）"
 
     fun setEngineMode(mode: EngineMode) {
         settings.setEngineMode(mode)

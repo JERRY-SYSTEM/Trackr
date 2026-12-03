@@ -112,6 +112,7 @@ import com.trackr.feature.me.resources.me_export_boarding_trace_desc
 import com.trackr.feature.me.resources.me_voice_alerts
 import com.trackr.feature.me.resources.me_voice_alerts_desc
 import com.trackr.feature.me.resources.me_data_source
+import com.trackr.feature.me.resources.me_data_source_desc
 import com.trackr.feature.me.resources.me_elder_mode
 import com.trackr.feature.me.resources.me_elder_mode_desc
 import com.trackr.feature.me.resources.me_group_display
@@ -262,6 +263,7 @@ fun MeScreen(
                     item {
                         DropdownSettingRow(
                             title = stringResource(MeRes.string.me_data_source),
+                            subtitle = stringResource(MeRes.string.me_data_source_desc),
                             value = engineModeLabel(state.engineMode),
                             options = EngineMode.entries,
                             selected = state.engineMode,

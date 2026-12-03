@@ -25,6 +25,7 @@ import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitSearchResult
 import com.trackr.core.model.UiMode
 import com.trackr.core.model.UserFix
+import com.trackr.core.model.effectiveEngineMode
 import com.trackr.core.network.remote.lenz.LenzIds
 import com.trackr.core.network.remote.mygolbs.MygolbsIds
 import kotlinx.coroutines.flow.Flow
@@ -50,8 +51,22 @@ interface SettingsRepository {
 
     /** 用户是否曾经选过/存过城市（首次安装为 false，此时才允许定位自动切换城市）。第 9 步起是 Flow */
     val hasSavedCity: StateFlow<Boolean>
-    /** 实时数据源，二选一（D1） */
+
+    /**
+     * **默认数据源**：只有用户自己在「我的」里改时才写入。
+     *
+     * 切城市**不会**动它——以前会，用户出差到一个当前源不支持的县城，设置就被悄悄改成了别家，
+     * 回到自己城市后一直在用那家。当前城市实际用哪个源由 [engineModeFor] 按城市算，
+     * 那只影响这一次查询，不落盘。
+     */
     val engineMode: StateFlow<EngineMode>
+
+    /**
+     * 某个城市**这一次**该用哪个数据源：[engineMode] 支持这个城市就用它，否则临时借这个城市
+     * 能用的第一顺位源。查询层（[RealtimeRepository] 的实现）一律走这里，别直接读 [engineMode]。
+     */
+    fun engineModeFor(city: TransitCity): EngineMode = city.effectiveEngineMode(engineMode.value)
+
     val preferredTransitCodeProvider: StateFlow<TransitCodeProvider>
 
     /**

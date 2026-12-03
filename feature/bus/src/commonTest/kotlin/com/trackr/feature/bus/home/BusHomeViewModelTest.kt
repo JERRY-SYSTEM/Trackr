@@ -168,6 +168,35 @@ class BusHomeViewModelTest {
     }
 
     @Test
+    fun testSelectCity_unsupportedByDefaultEngine_keepsSettingAndTellsUser() = runTest(main.dispatcher) {
+        val fanxian = TransitCity(
+            cityId = "",
+            cityName = "范县",
+            lenzServerIp = "ip-fan",
+            lenzServerPort = 8619,
+            province = "河南"
+        )
+        fakeRepository.supportedCitiesResult = Result.success(listOf(shanghai, fanxian))
+        val viewModel = createViewModel()
+        testScheduler.runCurrent()
+
+        viewModel.selectCity(fanxian)
+        testScheduler.runCurrent()
+
+        assertEquals("范县", viewModel.uiState.value.currentCity.cityName)
+        // 默认数据源没被改：回到上海还是来乐数据
+        assertEquals(EngineMode.CHELAILE, fakeRepository.settings.engineMode.value)
+        assertEquals(EngineMode.CHELAILE, fakeRepository.settings.engineModeFor(shanghai))
+        // 但查范县用初心数据
+        assertEquals(EngineMode.LENZ, fakeRepository.settings.engineModeFor(fanxian))
+        // 并且告诉用户这一次是临时换源
+        assertTrue(
+            viewModel.uiState.value.userMessages.any { it.text.contains("已临时改用") },
+            "换源要说明，别让用户以为设置被改了"
+        )
+    }
+
+    @Test
     fun testFilterCities_queryMatchesCityNameAndPinyin() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
         testScheduler.runCurrent()
@@ -493,8 +522,12 @@ class BusHomeViewModelTest {
         assertEquals("杭州", viewModel.uiState.value.currentCity.cityName)
     }
 
+    /**
+     * 定位到只有掌上公交的县级城市时，这一城临时换源，但**默认数据源不动**。
+     * 以前这里会把设置改成掌上公交，用户回到自己城市后一直在用别家的数据。
+     */
     @Test
-    fun testRelocateToMygolbsOnlyCounty_switchesEngineModeAutomatically() = runTest(main.dispatcher) {
+    fun testRelocateToMygolbsOnlyCounty_keepsDefaultEngine() = runTest(main.dispatcher) {
         val beiliu = TransitCity(
             cityId = "",
             cityName = "北流",
@@ -514,7 +547,11 @@ class BusHomeViewModelTest {
         testScheduler.runCurrent()
 
         assertEquals("北流", viewModel.uiState.value.currentCity.cityName)
-        assertEquals(EngineMode.MYGOLBS, fakeRepository.settings.engineMode.value)
+        // 默认数据源保持用户选的来乐数据
+        assertEquals(EngineMode.CHELAILE, fakeRepository.settings.engineMode.value)
+        // 但查北流用掌上公交（城市级临时换源）
+        assertEquals(EngineMode.MYGOLBS, fakeRepository.settings.engineModeFor(beiliu))
+        assertEquals(EngineMode.CHELAILE, fakeRepository.settings.engineModeFor(shanghai))
         assertEquals(false, viewModel.uiState.value.isCityPickerOpen)
     }
 

@@ -131,7 +131,7 @@ class DefaultRealtimeRepository(
         runCatching { coordinator.unreachableCities(cities) }.getOrDefault(emptySet())
 
     override suspend fun listAllLines(city: TransitCity): Result<List<BusLineSummary>> = runCatching {
-        coordinator.listAllLines(city, settings.engineMode.value)
+        coordinator.listAllLines(city, settings.engineModeFor(city))
     }
 
     override suspend fun resolveCityByLocation(wgsLat: Double, wgsLng: Double): Result<TransitCity?> = runCatching {
@@ -211,7 +211,7 @@ class DefaultRealtimeRepository(
         wgsLng: Double,
         limit: Int
     ): Result<List<NearbyStop>> = runCatching {
-        coordinator.getNearbyStops(city, wgsLat, wgsLng, limit, settings.engineMode.value)
+        coordinator.getNearbyStops(city, wgsLat, wgsLng, limit, settings.engineModeFor(city))
     }
 
     override suspend fun getStopDetail(
@@ -236,7 +236,7 @@ class DefaultRealtimeRepository(
             userLat = userLat ?: location?.first,
             userLng = userLng ?: location?.second
         )
-        coordinator.getStopDetail(city, request, settings.engineMode.value)
+        coordinator.getStopDetail(city, request, settings.engineModeFor(city))
     }
 
     override suspend fun search(
@@ -249,7 +249,7 @@ class DefaultRealtimeRepository(
         val result = coordinator.search(
             city = city,
             keyword = keyword,
-            mode = settings.engineMode.value,
+            mode = settings.engineModeFor(city),
             userLat = userLat ?: location?.first,
             userLng = userLng ?: location?.second
         )
@@ -301,7 +301,7 @@ class DefaultRealtimeRepository(
 
     private suspend fun fetchLineDetail(city: TransitCity, request: LineDetailRequest): BusLineDetail {
         val lineId = request.lineId
-        val detail = coordinator.getLineDetail(city, request, settings.engineMode.value)
+        val detail = coordinator.getLineDetail(city, request, settings.engineModeFor(city))
 
         // 静态站表内存缓存维护
         val effectiveStops = synchronized(stopsLock) {
@@ -325,7 +325,7 @@ class DefaultRealtimeRepository(
         line: BusLineDirection,
         atTimeHHMM: String?
     ): Result<LineTimetable> = runCatching {
-        coordinator.getTimetable(city, line, atTimeHHMM, settings.engineMode.value)
+        coordinator.getTimetable(city, line, atTimeHHMM, settings.engineModeFor(city))
     }
 
     override fun stopDetailIncludesBuses(source: DataSourceType): Boolean =
@@ -336,7 +336,7 @@ class DefaultRealtimeRepository(
         val key = "${line.source.name}|${line.lineId}|${line.direction}|${city.cityId}|${city.mygolbsCityCode.orEmpty()}"
         val timetable = runCatching {
             favoriteTimetableFlights.get(key) {
-                coordinator.getTimetable(city, line, null, settings.engineMode.value)
+                coordinator.getTimetable(city, line, null, settings.engineModeFor(city))
             }
         }.getOrNull() ?: return null
         return timetable.nextDeparture

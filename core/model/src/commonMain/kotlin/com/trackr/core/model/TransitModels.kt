@@ -107,6 +107,32 @@ val TransitCity.isLenzOnlyCity: Boolean
         !lenzServerIp.isNullOrBlank()
 
 /**
+ * 这个城市能被哪些数据源查到，顺序即优先顺位：来乐 > 恭交 > 初心。
+ *
+ * 各数据源的覆盖范围是重叠 + 互补的：地级市三家大多都有，县级城市往往只有一家。
+ */
+fun TransitCity.supportedEngineModes(): List<EngineMode> = buildList {
+    if (cityId.isNotBlank()) add(EngineMode.CHELAILE)
+    if (!mygolbsCityCode.isNullOrBlank()) add(EngineMode.MYGOLBS)
+    if (!lenzServerIp.isNullOrBlank()) add(EngineMode.LENZ)
+}
+
+/**
+ * 这个城市**这一次**该用哪个数据源。
+ *
+ * [preferred] 是用户在「我的」里选的默认数据源，支持这个城市就用它；不支持就临时借这个城市
+ * 能用的第一顺位源。之所以只在查询时按城市算、不回写设置，是因为回写会让用户在别的城市的
+ * 选择被悄悄改掉：出差到只支持初心的县城一次，回上海后就一直在用初心数据了。
+ *
+ * 一个源都不支持时仍用 [preferred]，让请求照常发出并按上游的失败 / 空结果处理，
+ * 而不是把「查不到」伪装成别的问题。
+ */
+fun TransitCity.effectiveEngineMode(preferred: EngineMode): EngineMode {
+    val supported = supportedEngineModes()
+    return if (preferred in supported) preferred else supported.firstOrNull() ?: preferred
+}
+
+/**
  * 线路运营状态
  */
 @Serializable
