@@ -203,7 +203,7 @@ class TrackrAppNavigationTest {
 
         val callsBefore = realtime.nearbyStopsCalls.size
         now += 16_000L
-        clickTab("公交")
+        clickTab("首页")
         composeTestRule.waitForIdle()
 
         assertTrue("回到首页恢复轮询", homeViewModel.isPollingActive)
@@ -262,7 +262,7 @@ class TrackrAppNavigationTest {
         composeTestRule.onNodeWithText("编辑").assertDoesNotExist()
         assertFalse("首页没显示：新建的首页 ViewModel 不轮询", homeViewModel.isPollingActive)
 
-        clickTab("公交")
+        clickTab("首页")
         composeTestRule.waitForIdle()
         assertTrue("切回首页开始轮询", homeViewModel.isPollingActive)
     }

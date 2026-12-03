@@ -198,7 +198,7 @@ class ElderBusHomeScreenTest {
     fun noTabsNoMapNoGroupChipsNoEdit() {
         setContent(stateOf(tracking = true))
 
-        listOf("公交", "路线", "我的", "地图", "规划", "全部", "上班", "回家", "编辑").forEach { text ->
+        listOf("首页", "路线", "我的", "地图", "规划", "全部", "上班", "回家", "编辑").forEach { text ->
             composeTestRule.onNodeWithText(text).assertDoesNotExist()
         }
         composeTestRule.onNodeWithText("设置").assertIsDisplayed()

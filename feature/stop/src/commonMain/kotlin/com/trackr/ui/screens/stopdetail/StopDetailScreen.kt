@@ -3,7 +3,6 @@ package com.trackr.ui.screens.stopdetail
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -33,7 +31,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
@@ -84,6 +81,7 @@ import com.trackr.feature.stop.resources.stop_add_line
 import com.trackr.feature.stop.resources.stop_boarded_kicker
 import com.trackr.feature.stop.resources.stop_exit_select
 import com.trackr.feature.stop.resources.stop_favorite_station
+import com.trackr.feature.stop.resources.stop_flip_direction
 import com.trackr.feature.stop.resources.stop_unfavorite_station
 import com.trackr.feature.stop.resources.stop_first_arrives
 import com.trackr.feature.stop.resources.stop_loading
@@ -286,6 +284,9 @@ internal fun StationFavoriteButton(isFavorite: Boolean, onClick: () -> Unit, mod
 /** 站点页的测试 tag */
 object StopDetailTags {
     const val STATION_FAVORITE = "stop_station_favorite"
+
+    /** 列表左上角「换向」 */
+    const val FLIP_PLATFORM = "stop_flip_platform"
     const val NAVIGATE = "stop_navigate"
 }
 
@@ -384,20 +385,11 @@ private fun TransitCodeButton(onEvent: (StopDetailEvent) -> Unit) {
 // ------------------------------------------------------------------ 普通 / 选线：线路列表
 
 private fun LazyListScope.lineItems(state: StopDetailUiState, onEvent: (StopDetailEvent) -> Unit) {
-    if (state.stops.size > 1) {
-        item(key = "platforms", contentType = "platforms") {
-            PlatformChips(state.platformLabels, state.selectedStopIndex, onEvent)
-        }
-    }
-    // 排序切换（issue #56）：两条以上线才有得排
-    if (state.rows.size > 1) {
-        item(key = "sort", contentType = "sort") {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                LineSortToggle(
-                    sortByArrival = state.sortByArrival,
-                    onChange = { onEvent(StopDetailEvent.SetSortByArrival(it)) }
-                )
-            }
+    // 左上角「换向」+ 右上角排序，同一行：同名站台有两个以上才画换向，两条以上线才有得排
+    val canFlip = state.stops.size > 1
+    if (canFlip || state.rows.size > 1) {
+        item(key = "toolbar", contentType = "toolbar") {
+            StopDetailToolbar(state = state, canFlip = canFlip, onEvent = onEvent)
         }
     }
     if (state.rows.isEmpty()) {
@@ -437,18 +429,56 @@ private fun LazyListScope.lineItems(state: StopDetailUiState, onEvent: (StopDeta
     }
 }
 
+/**
+ * 列表上方那一行：左边「换向」，右边排序切换，两边同高。
+ *
+ * 换向以前是一排「往 X」胶囊（每个同名站台一个），线多的时候挤成横向滚动条，
+ * 而且每条线的起点终点都不一样，胶囊名只能按出现最多的终点猜，看着像方向，其实不是。
+ * 现在只留一个键：点一下切到下一个站台，当前在哪一岸写在旁边。
+ */
 @Composable
-private fun PlatformChips(labels: List<String>, selected: Int, onEvent: (StopDetailEvent) -> Unit) {
+private fun StopDetailToolbar(state: StopDetailUiState, canFlip: Boolean, onEvent: (StopDetailEvent) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        labels.forEachIndexed { index, label ->
-            FilterChip(
-                selected = index == selected,
-                onClick = { onEvent(StopDetailEvent.SelectPlatform(index)) },
-                label = { Text(label) },
-                shape = TrackrShape.pill,
+        if (canFlip) {
+            val platformLabel = state.selectedPlatformLabel
+            TextButton(
+                onClick = { onEvent(StopDetailEvent.FlipPlatform) },
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.testTag(StopDetailTags.FLIP_PLATFORM)
+            ) {
+                Icon(
+                    imageVector = TrackrIcons.Swap,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(StopRes.string.stop_flip_direction),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (platformLabel.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = platformLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 110.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (state.rows.size > 1) {
+            LineSortToggle(
+                sortByArrival = state.sortByArrival,
+                onChange = { onEvent(StopDetailEvent.SetSortByArrival(it)) }
             )
         }
     }

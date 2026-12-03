@@ -134,7 +134,7 @@ class ElderStopDetailScreenTest {
         composeTestRule.onNodeWithText("下一班 07:35").assertIsDisplayed()
         composeTestRule.onNodeWithText("从 白石洲 发车").assertIsDisplayed()
 
-        listOf("选几条一起等", "一起等 2 条", "我上车了", "再加一条", "收藏", "取消收藏", "公交", "路线", "我的").forEach {
+        listOf("选几条一起等", "一起等 2 条", "我上车了", "再加一条", "收藏", "取消收藏", "首页", "路线", "我的").forEach {
             composeTestRule.onNodeWithText(it).assertDoesNotExist()
         }
         composeTestRule.onNodeWithText("出示乘车码").assertIsDisplayed()

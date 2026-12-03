@@ -112,10 +112,10 @@ class ChelaileTransitProvider(
         }
 
         if (!needsCompletion) {
-            return rawStops
+            return withPlatformCounts(rawStops)
         }
 
-        return coroutineScope {
+        return withPlatformCounts(coroutineScope {
             rawStops.map { stop ->
                 async {
                     val needsFetch = stop.lines.isNotEmpty() &&
@@ -145,16 +145,20 @@ class ChelaileTransitProvider(
                                     (stop.stopId.isNotBlank() && it.stopId == stop.stopId && it.lines.any { l -> l.line.lineId.isNotBlank() })
                         } ?: subResult?.firstOrNull { it.lines.any { l -> l.line.lineId.isNotBlank() } }
 
+                        // 补全用的是站点详情接口，顺手拿到了同名站台的真实个数，比按附近列表猜更准
+                        val platformCount = maxOf(stop.platformCount, subResult?.size ?: 1)
+
                         if (matched != null && matched.lines.isNotEmpty()) {
                             stop.copy(
                                 lines = matched.lines,
-                                subwayLineNames = if (matched.subwayLineNames.isNotEmpty()) matched.subwayLineNames else stop.subwayLineNames
+                                subwayLineNames = if (matched.subwayLineNames.isNotEmpty()) matched.subwayLineNames else stop.subwayLineNames,
+                                platformCount = platformCount
                             )
-                        } else stop
+                        } else stop.copy(platformCount = platformCount)
                     } else stop
                 }
             }.awaitAll()
-        }
+        })
     }
 
     override suspend fun getStopDetail(
@@ -234,7 +238,8 @@ class ChelaileTransitProvider(
         val filteredStops = stops.filter { !it.isPureSubwayStation }
         if (filteredStops.isNotEmpty()) {
             emptyMainQueryAt.remove(mainQueryKey)
-            return filteredStops
+            // 站点详情接口返回的就是这个站名的全部物理站台，个数直接可数
+            return filteredStops.map { it.copy(platformCount = filteredStops.size) }
         }
 
         // 阶段 2：同源经纬度就近兜底与距离计算
@@ -258,19 +263,40 @@ class ChelaileTransitProvider(
 
             val userLat = request.userLat
             val userLng = request.userLng
+            val withCounts = withPlatformCounts(matched)
             return if (userLat != null && userLng != null) {
-                matched.map { s ->
+                withCounts.map { s ->
                     if ((s.distanceMeters ?: 0) <= 0) {
                         val d = RouteProjectionMath.calculateDistanceMeters(userLat, userLng, s.wgsLat, s.wgsLng)
                         s.copy(distanceMeters = d)
                     } else s
                 }
             } else {
-                matched
+                withCounts
             }
         }
 
         return emptyList()
+    }
+
+    /**
+     * 补上「同名站台数」：附近站接口按站名去重，但同一站名下的几个物理站台
+     * （`physicalStId` 不同、`namesakeStId` 相同）会一起回来，数一数就知道有几个。
+     * 已经在别处数到更大的值（站点详情补全时）就保留大的那个。
+     */
+    private fun withPlatformCounts(stops: List<NearbyStop>): List<NearbyStop> {
+        if (stops.isEmpty()) return stops
+        val keyOf = { stop: NearbyStop ->
+            stop.namesakeStId?.takeIf { it.isNotBlank() } ?: "name:${stop.name}"
+        }
+        val groups = stops.groupBy(keyOf)
+        return stops.map { stop ->
+            val count = groups[keyOf(stop)].orEmpty()
+                .map { it.physicalStId?.takeIf(String::isNotBlank) ?: it.stopId }
+                .distinct()
+                .size
+            if (count > stop.platformCount) stop.copy(platformCount = count) else stop
+        }
     }
 
     override suspend fun getLineDetail(

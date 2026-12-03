@@ -10,6 +10,7 @@
     <string name="stop_watch_these">一起等这 %1$s 条</string>
     <string name="stop_pick_lines">选几条一起等</string>
     <string name="stop_no_lines">这个站台暂时没有实时线路</string>
+    <string name="stop_flip_direction">换向</string>
     <string name="stop_select_hint">勾上的线会一起追踪，谁先到就提醒谁。想等几条就勾几条。</string>
     <string name="stop_boarded_kicker">只追坐上的这辆</string>
     <string name="stop_first_arrives">%1$s 先到</string>

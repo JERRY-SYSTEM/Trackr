@@ -405,6 +405,8 @@ internal object BusHomeMapper {
                 meta = joinDot(
                     RouteProjectionMath.formatDistanceText(stop.distanceMeters),
                     if (stop.lines.isNotEmpty()) "${stop.lines.size} 条线" else "",
+                    // 同名站台有几个：点进去能用「换向」换的那几个（只有一个时不写）
+                    if (stop.platformCount > 1) "${stop.platformCount} 个同名站台" else "",
                     stop.subwayLineNames.firstOrNull().orEmpty()
                 ),
                 lines = lines.mapIndexed { index, status ->

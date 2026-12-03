@@ -36,6 +36,11 @@ object TrackrIcons {
     val Navigation: ImageVector by lazy { icon("Navigation", "M21 3L3 10.53v.98l6.84 2.65L12.48 21h.98L21 3z") }
     val ChevronRight: ImageVector by lazy { icon("ChevronRight", "M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z") }
 
+    /** 换向：两个反向箭头（Material `swap_horiz`），站点页在同名站台之间来回切 */
+    val Swap: ImageVector by lazy {
+        icon("Swap", "M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z")
+    }
+
     private fun icon(name: String, pathData: String): ImageVector =
         ImageVector.Builder(
             name = "TrackrIcons.$name",

@@ -104,8 +104,10 @@ class StopDetailScreenTest {
     @Test
     fun normalMode_showsPlatformsRowsAndNoViewAllLink() {
         setContent(base)
+        // 左上角「换向」+ 当前在哪一岸；旧的「往 X」胶囊不再画，只留一个键
+        composeTestRule.onNodeWithText("换向").assertIsDisplayed()
         composeTestRule.onNodeWithText("往 科技园").assertIsDisplayed()
-        composeTestRule.onNodeWithText("往 蛇口港").assertIsDisplayed()
+        composeTestRule.onNodeWithText("往 蛇口港").assertDoesNotExist()
         composeTestRule.onNodeWithText("120米 · 2 条线").assertIsDisplayed()
         composeTestRule.onNodeWithText("→ 科技园").assertIsDisplayed()
         composeTestRule.onNodeWithText("06:30–22:30", useUnmergedTree = true).assertIsDisplayed()
@@ -117,14 +119,14 @@ class StopDetailScreenTest {
     fun normalMode_rowOpensLine_platformSelects_buttonsSendEvents() {
         setContent(base)
         composeTestRule.onNodeWithText("→ 蛇口港").performClick()
-        composeTestRule.onNodeWithText("往 蛇口港").performClick()
+        composeTestRule.onNodeWithText("换向").performClick()
         composeTestRule.onNodeWithText("选几条一起等").performClick()
         composeTestRule.onNodeWithContentDescription("乘车码").performClick()
         composeTestRule.onNodeWithContentDescription("取消收藏").performClick()
         assertEquals(
             listOf(
                 StopDetailEvent.OpenLine(row19),
-                StopDetailEvent.SelectPlatform(1),
+                StopDetailEvent.FlipPlatform,
                 StopDetailEvent.StartSelecting,
                 StopDetailEvent.OpenTransitCode,
                 StopDetailEvent.ToggleFavorite("r325")

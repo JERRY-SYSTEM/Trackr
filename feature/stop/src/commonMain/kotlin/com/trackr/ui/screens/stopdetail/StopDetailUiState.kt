@@ -139,7 +139,15 @@ sealed interface StopDetailEvent {
     /** 线路列表上方的排序切换：默认顺序 ↔ 按到站先后（issue #56） */
     data class SetSortByArrival(val enabled: Boolean) : StopDetailEvent
     data object Retry : StopDetailEvent
+
+    /** 指定站台（长辈版的大按钮用） */
     data class SelectPlatform(val index: Int) : StopDetailEvent
+
+    /**
+     * 「换向」：切到下一个同名站台（两个站台时就是来回换）。
+     * 站台是按方向分的，而每条线的起点终点都不一样，所以不再按方向排一排胶囊让人自己认，只留这一个键。
+     */
+    data object FlipPlatform : StopDetailEvent
     data class ToggleFavorite(val rowKey: String) : StopDetailEvent
 
     /** 顶栏 ☆：收藏 / 取消收藏整个站，当前站台记成默认（issue #47） */

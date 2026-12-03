@@ -281,6 +281,66 @@ class StopDetailViewModelTest {
         assertEquals(listOf("18路"), viewModel.uiState.value.rows.map { it.lineName })
     }
 
+    /**
+     * 掌上公交按站名查站点，上下行挤在同一个站里（方向写在每条线自己身上）：
+     * 页面按方向拆成两个站台，「换向」能来回换，标签按各岸最常见的终点写「往 X」。
+     */
+    @Test
+    fun testMygolbsStop_splitsByDirection_andFlipSwitchesPlatform() = runTest(main.dispatcher) {
+        val up = NearbyStopLineStatus(
+            line = BusLineDirection(
+                lineId = "mg:0:莆田:1路:1",
+                name = "1路",
+                startStop = "市检察院",
+                endStop = "火车站",
+                direction = 0,
+                source = DataSourceType.MYGOLBS
+            ),
+            targetOrder = 3,
+            targetStopId = "mg:莆田:东站",
+            targetStopName = "东站",
+            statusText = "3站"
+        )
+        val down = up.copy(
+            line = up.line.copy(
+                lineId = "mg:0:莆田:1路:2",
+                startStop = "火车站",
+                endStop = "市检察院",
+                direction = 1
+            )
+        )
+        fakeRepository.stopDetailResult = Result.success(
+            listOf(
+                NearbyStop(
+                    stopId = "mg:莆田:东站",
+                    name = "东站",
+                    physicalStId = "mg:莆田:东站",
+                    namesakeStId = "mg:莆田:东站",
+                    source = DataSourceType.MYGOLBS,
+                    platformCount = 2,
+                    lines = listOf(up, down)
+                )
+            )
+        )
+        val viewModel = createViewModel()
+        testScheduler.runCurrent()
+
+        val state = viewModel.uiState.value
+        assertEquals(2, state.stops.size)
+        assertEquals(listOf("往 火车站", "往 市检察院"), state.platformLabels)
+        assertEquals("往 火车站", state.selectedPlatformLabel)
+        assertEquals(listOf("1路"), state.rows.map { it.lineName })
+
+        viewModel.onEvent(StopDetailEvent.FlipPlatform)
+        testScheduler.runCurrent()
+        assertEquals(1, viewModel.uiState.value.selectedStopIndex)
+        assertEquals("往 市检察院", viewModel.uiState.value.selectedPlatformLabel)
+
+        viewModel.onEvent(StopDetailEvent.FlipPlatform)
+        testScheduler.runCurrent()
+        assertEquals(0, viewModel.uiState.value.selectedStopIndex)
+    }
+
     @Test
     fun testToggleFavorite_updatesFavoriteIds() = runTest(main.dispatcher) {
         val viewModel = createViewModel()

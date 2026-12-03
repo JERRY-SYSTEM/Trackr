@@ -30,7 +30,7 @@ private val lineLink: String?
 
 private const val UI_TIMEOUT_MS = 5_000L
 
-private const val TAB_HOME = "公交"
+private const val TAB_HOME = "首页"
 private const val TAB_ME = "设置"
 private const val PRIVACY_ACCEPT = "同意并继续"
 

@@ -89,6 +89,7 @@ class MygolbsTransitProvider(
         limit: Int
     ): List<NearbyStop> {
         return mygolbsClient.getNearbyStops(city.cityName, wgsLat, wgsLng, limit)
+            .map { it.copy(platformCount = platformCountOf(it)) }
     }
 
     override suspend fun getStopDetail(
@@ -122,6 +123,7 @@ class MygolbsTransitProvider(
             stop.copy(
                 wgsLat = stationLat,
                 wgsLng = stationLng,
+                platformCount = platformCountOf(stop),
                 distanceMeters = RouteProjectionMath.resolveDistanceMeters(
                     serverDistance = stop.distanceMeters,
                     userLat = request.userLat,
@@ -132,6 +134,14 @@ class MygolbsTransitProvider(
             )
         )
     }
+
+    /**
+     * 同名站台数：掌上公交的站点接口按站名查，一个站名把上下行都列在一起（方向写在每条线自己身上），
+     * 没有 physicalStId 那样的站台 id。所以站台数按这里出现过的方向数算（1 或 2），
+     * 和车来了按物理站台数算的口径一致：首页卡片写「2 个同名站台」，站点页据此画「换向」。
+     */
+    private fun platformCountOf(stop: NearbyStop): Int =
+        stop.lines.map { it.line.direction }.distinct().count().coerceAtLeast(1)
 
     override suspend fun getLineDetail(
         city: TransitCity,
