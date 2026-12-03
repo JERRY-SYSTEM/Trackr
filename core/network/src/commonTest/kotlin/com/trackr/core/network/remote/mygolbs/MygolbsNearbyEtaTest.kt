@@ -176,6 +176,44 @@ class MygolbsNearbyEtaTest {
         )
     }
 
+    /**
+     * 从首页点进详情页时，直接用首页刚算好的那一份（含分钟数），不再等一轮请求。
+     * 页面第一帧就有内容，不会先转圈几秒再把列表「啪」地弹出来。
+     */
+    @Test
+    fun stopDetail_firstOpen_reusesHomeSnapshot() = runBlocking {
+        var cmd105Calls = 0
+        val api = MygolbsApiClient(
+            mockHttpClient { request ->
+                val form = request.body.split("&").mapNotNull { part ->
+                    val at = part.indexOf('=')
+                    if (at < 0) null else part.take(at) to part.substring(at + 1).decodeURLPart()
+                }.toMap()
+                when (val cmd = form["CMD"]) {
+                    "106" -> MockReply(cmd106(STATION))
+                    "105" -> {
+                        cmd105Calls++
+                        MockReply(cmd105())
+                    }
+                    "103" -> MockReply(cmd103(STATION, platformA, bothDirectionsSame = true))
+                    "104" -> MockReply(cmd104())
+                    else -> error("unexpected CMD=$cmd")
+                }
+            }
+        )
+
+        api.getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
+        val callsAfterHome = cmd105Calls
+
+        val platforms = api.getStopPlatforms("厦门市", STATION)
+        assertEquals(callsAfterHome, cmd105Calls, "详情页先用首页那份，不该再打一次 CMD=105")
+        assertEquals(420, platforms.single().lines.single().approachingBuses.single().etaSeconds, "分钟数也一起带过来")
+
+        // 只用一次：下一次（站点页 3 秒轮询）走真正的请求
+        api.getStopPlatforms("厦门市", STATION)
+        assertTrue(cmd105Calls > callsAfterHome, "第二次要真的去查，核对站序不能省")
+    }
+
     private class TestClock(var now: Long = 0L) : MonotonicClock {
         override fun elapsedMillis(): Long = now
     }

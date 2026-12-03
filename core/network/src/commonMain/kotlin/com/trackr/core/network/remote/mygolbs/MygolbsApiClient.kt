@@ -148,11 +148,12 @@ class MygolbsApiClient(
         /** 上一份到站预测的保留时长：比 [STOP_ETA_TTL_MS] 长，用来兜住「这一轮没补到」的线 */
         const val STOP_ETA_LAST_TTL_MS = 3 * 60_000L
 
-        /**
-         * 站台坐标探测结果缓存时长。站台位置基本不动，首页和站点页共用同一份：
-         * 首页探过之后，点进详情页就不用再按线查站表（实测一次要 6~8 个 CMD=103）。
-         */
+        /** 站台坐标探测结果缓存时长。站台位置基本不动，首页和站点页共用同一份：
+         * 首页探过之后，点进详情页就不用再按线查站表（实测一次要 6~8 个 CMD=103）。 */
         const val PLATFORM_COORDS_TTL_MS = 30 * 60_000L
+
+        /** 首页算好的附近站留给详情页「秒开」用的时长；首页 5 秒一轮，15 秒足够新 */
+        const val RECENT_NEARBY_TTL_MS = 15_000L
 
         /** [busAwayRank] 里看不出远近的状态文字 */
         private const val BUS_RANK_UNKNOWN = 99
@@ -296,6 +297,19 @@ class MygolbsApiClient(
 
     @Volatile
     private var warmJob: Job? = null
+
+    /**
+     * 首页刚算好的附近站（含线路、分钟数、站台数），key = 城市|站名。
+     *
+     * 用户点进详情页时，这份数据就是他刚才在首页看到的那一份：先直接给它，
+     * 页面不用先转圈几秒再「啪」地把列表弹出来（那一帧最容易掉帧）。
+     * 一次性使用——读完就删，下一次轮询（站点页 3 秒一轮）走真正的请求。
+     */
+    private val recentNearbyCache = SingleFlightCache<String, List<NearbyStop>>(
+        ttlMillis = RECENT_NEARBY_TTL_MS,
+        maxEntries = 64,
+        clock = clock
+    )
 
     /** CMD=114 / CMD=110 失败时共用的 CMD=102 降级结果 */
     private val searchFallbackCache = SingleFlightCache<String, JSONObject>(
@@ -593,12 +607,22 @@ class MygolbsApiClient(
      * 以前按 `upperOrDown` 分组把它拆成 3+1，是错的。
      */
     suspend fun getStopPlatforms(cityName: String, stationName: String): List<NearbyStop> = withContext(Dispatchers.IO) {
-        // 用户点进来了：先让出后台预热，详情页要立刻拿到数据（预热是首页的事，可以等下一轮）
-        warmJob?.cancel()
-        warmJob = null
         val normalizedCity = normalizeCityName(cityName)
         val cleanStation = stationName.trim()
         if (cleanStation.isBlank()) return@withContext emptyList()
+
+        // 首页刚刷过这个站：直接把那一份给出去（含分钟数），页面第一帧就有内容。
+        // 只用一次——站点页 3 秒轮询一次，下一轮就走真正的请求，核对站序 / 拆站台都不耽误。
+        val recentKey = "$normalizedCity|$cleanStation"
+        val recent = recentNearbyCache.getCached(recentKey)
+        if (recent != null && recent.all { it.platformCount <= 1 }) {
+            recentNearbyCache.invalidate(recentKey)
+            return@withContext recent
+        }
+
+        // 要真的查了：先让出后台预热，详情页的请求优先（预热是首页的事，可以等下一轮）
+        warmJob?.cancel()
+        warmJob = null
 
         val base = try {
             fetchStopLines(normalizedCity, cleanStation, verifyOrders = true)
@@ -1135,7 +1159,12 @@ class MygolbsApiClient(
 
             // CMD=105 只给「2站」这种文字，预计几分钟要按线补查 CMD=104，见 enrichStopEtas。
             // 补时间失败绝不能把整页附近站拖没：失败就原样返回只有状态文字的那份。
-            enrichStopEtasSafely(normalizedCity, stops, budget = STOP_ETA_BUDGET, warmRest = true)
+            val enriched = enrichStopEtasSafely(normalizedCity, stops, budget = STOP_ETA_BUDGET, warmRest = true)
+            // 留给详情页秒开：用户点进去看到的就是这份数据，不必再转圈等一轮请求
+            enriched.forEach { stop ->
+                recentNearbyCache.put("$normalizedCity|${stop.name}", listOf(stop))
+            }
+            enriched
         } catch (_: Exception) {
             emptyList()
         }

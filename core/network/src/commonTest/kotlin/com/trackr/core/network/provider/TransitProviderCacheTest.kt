@@ -240,7 +240,11 @@ class TransitProviderCacheTest {
         assertEquals(2, count("106"))
         assertEquals(1, count("105"))
 
-        // 站点详情页仍每次实时查询 CMD=105
+        // 站点详情页第一次直接用首页刚算好的那份（点进去秒开，不再等一轮请求）
+        provider.getStopDetail(testCity, StopDetailRequest(stopName = "人民广场"))
+        assertEquals(1, count("105"), "首页刚查过，详情页先复用")
+
+        // 复用是一次性的：第二次（站点页 3 秒轮询）就真的去查
         provider.getStopDetail(testCity, StopDetailRequest(stopName = "人民广场"))
         assertEquals(2, count("105"))
 
