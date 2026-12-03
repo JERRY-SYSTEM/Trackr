@@ -24,20 +24,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,7 +64,6 @@ import kotlin.math.roundToInt
 import com.trackr.core.designsystem.component.LocalSegmentedShape
 import com.trackr.core.designsystem.component.SegmentedGroup
 import com.trackr.core.designsystem.component.SegmentedGroupScope
-import com.trackr.core.designsystem.component.TrackrMenuTheme
 import com.trackr.core.designsystem.component.TrackrSwitch
 import com.trackr.core.designsystem.component.clipContentTo
 import com.trackr.core.designsystem.resources.Res
@@ -91,7 +84,7 @@ import com.trackr.feature.me.resources.me_theme_light
 import com.trackr.feature.me.resources.me_theme_dark
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCodeProvider
-import com.trackr.ui.icons.TrackrIcons
+import com.trackr.ui.components.common.TrackrSelectMenu
 import com.trackr.feature.me.resources.Res as MeRes
 import com.trackr.feature.me.resources.me_about_app
 import com.trackr.feature.me.resources.me_about_title
@@ -206,15 +199,47 @@ fun MeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            // 长辈版开关（SettingsRepository.uiMode）
+            item(key = "group_display", contentType = "settings_group") {
+                SettingsGroup(title = stringResource(MeRes.string.me_group_display)) {
+                    item {
+                        SwitchRow(
+                            title = stringResource(MeRes.string.me_elder_mode),
+                            subtitle = stringResource(MeRes.string.me_elder_mode_desc),
+                            checked = state.elderMode,
+                            onCheckedChange = { onEvent(MeEvent.SetElderMode(it)) }
+                        )
+                    }
+                    item {
+                        DropdownSettingRow(
+                            title = stringResource(MeRes.string.me_rail_mode),
+                            subtitle = stringResource(MeRes.string.me_rail_mode_desc),
+                            value = railModeLabel(state.railMode),
+                            options = RailMode.entries,
+                            selected = state.railMode,
+                            label = ::railModeLabel,
+                            onSelect = { onEvent(MeEvent.SetRailMode(it)) }
+                        )
+                    }
+                    item {
+                        SettingRow(
+                            title = stringResource(MeRes.string.theme_title),
+                            value = themeModeLabels.getValue(state.themeMode),
+                            onClick = { onEvent(MeEvent.OpenThemeSettings) }
+                        )
+                    }
+                }
+            }
+
             item(key = "group_trip", contentType = "settings_group") {
                 SettingsGroup(title = stringResource(MeRes.string.me_group_travel)) {
-                    // 默认数据源排第一条（也是整页第一条）：进设置就能看到
+                    // 默认数据源排在「出行」分组第一条
                     item {
                         DropdownSettingRow(
                             title = stringResource(MeRes.string.me_data_source),
                             subtitle = stringResource(MeRes.string.me_data_source_desc),
                             value = engineModeLabel(state.engineMode),
-                            options = EngineMode.entries,
+                            options = ENGINE_MODE_CHOICES,
                             selected = state.engineMode,
                             label = ::engineModeLabel,
                             onSelect = { onEvent(MeEvent.SetEngineMode(it)) }
@@ -314,38 +339,6 @@ fun MeScreen(
                             subtitle = state.remindersSubtitle,
                             value = if (state.reminders.isEmpty()) stringResource(MeRes.string.me_reminders_none) else stringResource(MeRes.string.me_reminders_count, state.reminders.size),
                             onClick = { showRemindersSheet = true }
-                        )
-                    }
-                }
-            }
-
-            // 长辈版开关（SettingsRepository.uiMode）
-            item(key = "group_display", contentType = "settings_group") {
-                SettingsGroup(title = stringResource(MeRes.string.me_group_display)) {
-                    item {
-                        SwitchRow(
-                            title = stringResource(MeRes.string.me_elder_mode),
-                            subtitle = stringResource(MeRes.string.me_elder_mode_desc),
-                            checked = state.elderMode,
-                            onCheckedChange = { onEvent(MeEvent.SetElderMode(it)) }
-                        )
-                    }
-                    item {
-                        DropdownSettingRow(
-                            title = stringResource(MeRes.string.me_rail_mode),
-                            subtitle = stringResource(MeRes.string.me_rail_mode_desc),
-                            value = railModeLabel(state.railMode),
-                            options = RailMode.entries,
-                            selected = state.railMode,
-                            label = ::railModeLabel,
-                            onSelect = { onEvent(MeEvent.SetRailMode(it)) }
-                        )
-                    }
-                    item {
-                        SettingRow(
-                            title = stringResource(MeRes.string.theme_title),
-                            value = themeModeLabels.getValue(state.themeMode),
-                            onClick = { onEvent(MeEvent.OpenThemeSettings) }
                         )
                     }
                 }
@@ -509,6 +502,16 @@ private val LOCATION_POLICY_CHOICES = listOf(
 )
 
 private fun engineModeLabel(mode: EngineMode): String = mode.displayName
+
+/**
+ * 「默认数据源」下拉的选项顺序：恭交数据在最前（它同时也是默认值），来乐数据其次，初心最后。
+ * 不用 `EngineMode.entries`——枚举本身是 来乐 / 恭交 / 初心，摆进菜单里读着不顺。
+ */
+private val ENGINE_MODE_CHOICES = listOf(
+    EngineMode.MYGOLBS,
+    EngineMode.CHELAILE,
+    EngineMode.LENZ
+)
 
 /**
  * 一组设置：小号主色组标题 + 一组「切开的卡片」。
@@ -690,49 +693,15 @@ private fun <T> DropdownSettingRow(
         )
         // 零尺寸盒子放在点击处当锚点，菜单就从手指下面弹出
         Box(modifier = Modifier.offset { IntOffset(tap.x.roundToInt(), tap.y.roundToInt()) }) {
-            // 菜单三处圆角压回 M3 默认（容器 16 / 选中项 12 / 未选中项 4）= KernelSU 的取值。
-            // 我们的形状阶梯整体放大过一档，直接套会比 KernelSU 圆一大圈，所以只在这里覆盖。
-            TrackrMenuTheme {
-                // 照 KernelSU 的结构：Popup 本身不画底（没有描边、没有内边距），
-                // 容器交给 DropdownMenuGroup，选项的圆角跟容器共用同一套 MenuDefaults 形状，
-                // 所以第一项/最后一项的选中色块正好贴着菜单的上下圆角，不会「糊在一起」。
-                DropdownMenuPopup(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                ) {
-                    DropdownMenuGroup(
-                        shapes = MenuDefaults.groupShape(index = 0, count = 1),
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                    ) {
-                        options.forEachIndexed { index, option ->
-                            val isSelected = option == selected
-                            SelectableDropdownMenuItem(
-                                selected = isSelected,
-                                onClick = {
-                                    expanded = false
-                                    if (!isSelected) onSelect(option)
-                                },
-                                text = { Text(text = label(option)) },
-                                shapes = MenuDefaults.itemShape(index = index, count = options.size),
-                                // 选中底色用 secondaryContainer（跟首页 chip、开关选中态同一套），
-                                // 不用默认的 tertiaryContainer——蓝种子下那是粉紫，跟整页不搭
-                                colors = MenuDefaults.selectableItemColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                ),
-                                // 只有选中项前面有勾：没选中的文字和勾的左沿对齐，和 KernelSU 一致
-                                selectedLeadingIcon = {
-                                    Icon(
-                                        imageVector = TrackrIcons.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+            // 菜单样式和线路列表的「排序方式」共用一份（core:ui 的 TrackrSelectMenu）
+            TrackrSelectMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                options = options,
+                selected = selected,
+                label = label,
+                onSelect = onSelect,
+            )
         }
     }
 }

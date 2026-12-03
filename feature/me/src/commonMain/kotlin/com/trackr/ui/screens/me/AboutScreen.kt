@@ -154,8 +154,10 @@ fun AboutScreen(
 
                 Surface(
                     shape = TrackrShape.pill,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    // 取色和设置页每行右侧的值胶囊一致（secondaryContainer + onSecondaryContainer），
+                    // 整页的「小胶囊」读起来是同一族
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                 ) {
                     Text(
                         text = if (state.versionName.isBlank()) {
@@ -298,11 +300,12 @@ private fun LinkRow(title: String, value: String, badge: String? = null, onClick
                 )
                 if (!badge.isNullOrBlank()) {
                     Spacer(modifier = Modifier.width(6.dp))
-                    // 和到站卡片上的线路号徽章同一套样式（LineBadge）
+                    // 和设置页每行右侧的值胶囊同一套取色（secondaryContainer + onSecondaryContainer）；
+                    // 原来用的 primaryContainer 比旁边那圈「值」更重，一眼看着像另一个层级的按钮
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     ) {
                         Text(
                             text = badge,
