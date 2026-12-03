@@ -3,7 +3,6 @@ package com.trackr.feature.bus.home
 import com.trackr.core.domain.arrival.ArrivalDisplay
 import com.trackr.core.domain.arrival.ArrivalState
 import com.trackr.core.domain.arrival.ArrivalText
-import com.trackr.core.domain.arrival.ArrivalTone
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.domain.sort.LineNameOrder
 import com.trackr.core.model.FavoriteItem
@@ -463,42 +462,13 @@ internal object BusHomeMapper {
         lineName: String = "",
         stopName: String = "",
         towards: String = ""
-    ): ArrivalDisplay {
-        fun format(state: ArrivalState) = ArrivalText.format(state, lineName = lineName, stopName = stopName, towards = towards)
-        // 不能直接拿列表第一条：收藏走的是线路详情接口，车是按出场顺序给的，第一辆可能是刚出场的头班车
-        // （还有几十站，算出「89 分钟」），和线路页「最近那辆」的 7 分钟对不上（issue #33）。
-        // 这里和线路页 / 小组件用同一个口径：开到本站之前的车里「站序 + 站间进度」最大的那辆。
-        val bus = ArrivalText.nearestBus(status.targetOrder, status.approachingBuses)
-            ?: status.approachingBuses.firstOrNull()
-        if (bus != null) {
-            return format(ArrivalText.stateForBus(status.targetOrder, bus))
-        }
-        val next = status.preArrivalTime?.takeIf { nextDepartureIsFromStart && ArrivalText.parseClock(it) != null }
-        if (next != null && !isEndedText(status.statusText)) {
-            return format(
-                ArrivalState.AllPassed(nextDeparture = next, startStop = status.line.startStop, lastTime = status.line.lastTime)
-            )
-        }
-        val text = status.statusText.trim()
-        if (text.isNotEmpty()) {
-            val tone = if (isEndedText(text)) ArrivalTone.Warn else ArrivalTone.Mute
-            // 数据源的状态字照写照读
-            return ArrivalDisplay(
-                value = text,
-                unit = null,
-                detail = "",
-                short = text,
-                tone = tone,
-                spoken = format(ArrivalState.NoService(text)).spoken
-            )
-        }
-        return format(ArrivalState.NoService("暂无在途车辆"))
-    }
-
-    private fun isEndedText(text: String): Boolean =
-        END_WORDS.any { text.contains(it) }
-
-    private val END_WORDS = listOf("末班已过", "停运", "不在运营", "未开通", "暂停")
+    ): ArrivalDisplay = ArrivalText.forStatus(
+        status = status,
+        nextDepartureIsFromStart = nextDepartureIsFromStart,
+        lineName = lineName,
+        stopName = stopName,
+        towards = towards
+    )
 
     // ---- 小工具 ----
 

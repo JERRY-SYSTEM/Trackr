@@ -335,6 +335,53 @@ class StopDetailViewModelTest {
     }
 
     /**
+     * 站点页和首页「附近」必须同一套到站文字（用户原话：「叫你统一就要完全统一」）。
+     *
+     * 掌上公交的 CMD=105 一定会给 statusText（「1站」），CMD=104 才给分钟数。
+     * 以前站点页是「状态文字优先」，于是首页写「5 分钟 · 还有 3 站」，站点页只剩「1站」。
+     */
+    @Test
+    fun testMygolbsStop_rowShowsMinutesLikeHomePage() = runTest(main.dispatcher) {
+        fakeRepository.stopDetailResult = Result.success(
+            listOf(
+                NearbyStop(
+                    stopId = "mg:厦门:新店山前",
+                    name = "新店山前",
+                    physicalStId = "mg:厦门:新店山前",
+                    namesakeStId = "mg:厦门:新店山前",
+                    source = DataSourceType.MYGOLBS,
+                    lines = listOf(
+                        NearbyStopLineStatus(
+                            line = BusLineDirection(
+                                lineId = "mg:0:厦门:722路:1",
+                                name = "722路",
+                                startStop = "起点",
+                                endStop = "翔安投资大厦",
+                                direction = 0,
+                                source = DataSourceType.MYGOLBS
+                            ),
+                            targetOrder = 12,
+                            targetStopId = "mg:厦门:新店山前",
+                            targetStopName = "新店山前",
+                            statusText = "1站",
+                            approachingBuses = listOf(
+                                LiveBus(busId = "闽D09667D", plateOrFleetNo = "闽D09667D", order = 9, etaSeconds = 300)
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        val viewModel = createViewModel()
+        testScheduler.runCurrent()
+
+        val row = viewModel.uiState.value.rows.single()
+        assertEquals("5", row.arrival.value, "大字要用 CMD=104 的分钟数，不能退回状态文字")
+        assertEquals("分钟", row.arrival.unit)
+        assertEquals("还有 3 站", row.arrival.detail)
+    }
+
+    /**
      * 掌上公交一个站名真的对应马路两侧两个物理站台时（厦门「岳阳小区站」），
      * 数据源会返回两条 [NearbyStop]，各带各的站台 id 和线路——这时「换向」要能来回切。
      */
@@ -838,9 +885,10 @@ class StopDetailViewModelTest {
         val state = viewModel.uiState.value
         assertEquals("3 条线", state.subtitle)
         val (r49, r71, rTemp) = state.rows
-        // 数据源给了状态文字：照旧优先显示
-        assertEquals("即将到站", r49.arrival.value)
-        assertEquals(ArrivalTone.Mute, r49.arrival.tone)
+        // 数据源说「即将到站」但没给车：这本身就是到站状态，和首页一样显示「到站了」（绿色），
+        // 不能当一句灰字贴在右边
+        assertEquals("到站了", r49.arrival.value)
+        assertEquals(ArrivalTone.Go, r49.arrival.tone)
         assertEquals("", r49.hours)
         // 有来车：8 分钟 / 还有 3 站
         assertEquals("8", r71.arrival.value)

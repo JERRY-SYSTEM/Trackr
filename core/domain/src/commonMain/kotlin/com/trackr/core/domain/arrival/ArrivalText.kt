@@ -3,6 +3,7 @@ package com.trackr.core.domain.arrival
 import com.trackr.core.domain.arrival.ArrivalRules
 import com.trackr.core.model.LineOperatingState
 import com.trackr.core.model.LiveBus
+import com.trackr.core.model.NearbyStopLineStatus
 import com.trackr.core.model.TrackingSessionState
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
@@ -252,6 +253,69 @@ object ArrivalText {
             }
         }
     }
+
+    /** 状态文字里出现这些词就算不在运营（「末班已过」「暂停运营」「未开通实时」等） */
+    private val OUT_OF_SERVICE_WORDS = listOf("末班已过", "停运", "不在运营", "未开通", "暂停")
+
+    /**
+     * 站点行（首页「附近」、收藏的站、站点详情页）一条线此刻的到站文字。
+     *
+     * 首页和站点页以前各写一套：首页有车时按车算，站点页却**先看状态文字**，
+     * 于是掌上公交在两边显示不一样（首页「8 分钟 · 还有 2 站」，站点页只剩「2站」）。
+     * 现在两边都走这里，口径只有一个：
+     *
+     * 1. 有车 → 最近那辆（[stateForBus]），分钟数和站数都从车上算
+     * 2. 没车但有下一班始发时间（收藏走线路详情接口）→「下一班 07:20 · 从 X 发车」
+     * 3. 数据源给了状态文字 → 照写；「即将到站」「已到站」本身是到站状态，按 [ArrivalState.Arriving] 显示
+     * 4. 都没有 →「暂无在途车辆」
+     *
+     * @param nextDepartureIsFromStart [NearbyStopLineStatus.preArrivalTime] 是不是始发站的下一班发车时间
+     * @param lineName / stopName / towards 只用于朗读
+     */
+    fun forStatus(
+        status: NearbyStopLineStatus,
+        nextDepartureIsFromStart: Boolean = false,
+        lineName: String = "",
+        stopName: String = "",
+        towards: String = ""
+    ): ArrivalDisplay {
+        fun format(state: ArrivalState) = format(state, lineName = lineName, stopName = stopName, towards = towards)
+        // 不能直接拿列表第一条：收藏走的是线路详情接口，车是按出场顺序给的，第一辆可能是刚出场的头班车
+        // （还有几十站，算出「89 分钟」），和线路页「最近那辆」的 7 分钟对不上（issue #33）。
+        // 这里和线路页 / 小组件用同一个口径：开到本站之前的车里「站序 + 站间进度」最大的那辆。
+        val bus = nearestBus(status.targetOrder, status.approachingBuses)
+            ?: status.approachingBuses.firstOrNull()
+        if (bus != null) {
+            return format(stateForBus(status.targetOrder, bus))
+        }
+        val next = status.preArrivalTime?.takeIf { nextDepartureIsFromStart && parseClock(it) != null }
+        if (next != null && !isEndedText(status.statusText)) {
+            return format(
+                ArrivalState.AllPassed(nextDeparture = next, startStop = status.line.startStop, lastTime = status.line.lastTime)
+            )
+        }
+        val text = status.statusText.trim()
+        if (text.isNotEmpty()) {
+            if (isArrivingText(text)) return format(ArrivalState.Arriving())
+            val tone = if (isEndedText(text)) ArrivalTone.Warn else ArrivalTone.Mute
+            // 数据源的状态字照写照读
+            return ArrivalDisplay(
+                value = text,
+                unit = null,
+                detail = "",
+                short = text,
+                tone = tone,
+                spoken = format(ArrivalState.NoService(text)).spoken
+            )
+        }
+        return format(ArrivalState.NoService("暂无在途车辆"))
+    }
+
+    /** 状态文字本身就是「车到了」：即将到站 / 即将进站 / 已到站 */
+    private fun isArrivingText(text: String): Boolean =
+        text.startsWith("即将") || text.startsWith("已到站") || text == "到站"
+
+    private fun isEndedText(text: String): Boolean = OUT_OF_SERVICE_WORDS.any { text.contains(it) }
 
     /**
      * 「读给我听」的整句（长辈版设计稿「朗读的句子」）：和屏幕大字同一套状态，时刻读成「7点20分」，

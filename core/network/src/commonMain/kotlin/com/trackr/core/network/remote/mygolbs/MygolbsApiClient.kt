@@ -1,5 +1,6 @@
 package com.trackr.core.network.remote.mygolbs
 
+import com.trackr.core.domain.arrival.ArrivalRules
 import com.trackr.core.domain.arrival.StopOrderResolver
 import com.trackr.core.domain.math.GeoDatum
 import com.trackr.core.domain.math.RouteProjectionMath
@@ -1170,15 +1171,26 @@ class MygolbsApiClient(
             val stopsAway = e.optInt("busToStationCount", -1)
             if (stopsAway < 0) continue
             val minutes = e.optDouble("busToStationTime", -1.0)
-            val etaSeconds = if (minutes > 0.0) (minutes * 60).roundToInt() else -1
+            // busToStationTime = 0 不是「没有预测」，是「小于 1 分钟」（busToStationTimeTips = "小于1分钟"）：
+            // 车已经在最后一站区间里，上游这时不给分钟数。以前把它当成无预测，页面就退成
+            // 「1站 · 暂无到站时间」，既丢了「即将进站」，又和首页的分钟数格式不一致。
+            val arriving = minutes == 0.0 && stopsAway <= 1
+            val order = if (arriving) targetOrder else (targetOrder - stopsAway).coerceAtLeast(1)
+            val etaSeconds = when {
+                arriving -> ArrivalRules.IMMINENT_ETA_RANGE.last
+                minutes > 0.0 -> (minutes * 60).roundToInt()
+                else -> -1
+            }
             val busNumber = e.optString("busNumber")
             buses.add(
                 LiveBus(
                     busId = busNumber.ifBlank { "${ref.lineName}_$i" },
                     plateOrFleetNo = busNumber,
-                    order = (targetOrder - stopsAway).coerceAtLeast(1),
-                    isArrived = stopsAway == 0 && etaSeconds <= 0,
-                    etaSeconds = etaSeconds
+                    order = order,
+                    isArrived = arriving && stopsAway == 0,
+                    distanceToTargetMeters = e.optInt("busToStationDistance", -1).takeIf { it >= 0 },
+                    etaSeconds = etaSeconds,
+                    nextStopName = e.optString("busToStationName").takeIf { it.isNotBlank() }
                 )
             )
         }

@@ -3,7 +3,6 @@ package com.trackr.ui.screens.stopdetail
 import com.trackr.core.domain.arrival.ArrivalDisplay
 import com.trackr.core.domain.arrival.ArrivalState
 import com.trackr.core.domain.arrival.ArrivalText
-import com.trackr.core.domain.arrival.ArrivalTone
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.domain.sort.LineNameOrder
 import com.trackr.core.model.LegPhase
@@ -132,24 +131,19 @@ internal fun hoursText(firstTime: String, lastTime: String): String =
     if (firstTime.isNotBlank() && lastTime.isNotBlank()) "$firstTime–$lastTime" else ""
 
 /**
- * 一行的到站文字。和旧页面 `computeArrivalStatus` 同一优先级：
- * 数据源给了状态文字就用它；否则按最近一辆车；都没有时「暂无在途车辆」。
+ * 一行的到站文字。**和首页「附近」同一套口径**（[ArrivalText.forStatus]）：
+ * 有车就按最近那辆算「8 分钟 · 还有 2 站」，没车才退回数据源状态文字。
+ *
+ * 以前这里是「状态文字优先」，掌上公交永远只给「2站」，站点页就只剩站数、
+ * 首页却有分钟数，两边对不上。
  */
-internal fun arrivalOf(status: NearbyStopLineStatus): ArrivalDisplay {
-    val text = status.statusText.trim()
-    if (text.isNotEmpty()) {
-        return ArrivalDisplay(value = text, unit = null, detail = "", short = text, tone = ArrivalTone.Mute, spoken = text)
-    }
-    // 和排序（ArrivalText.arrivalRank）、首页用同一辆车：开到本站之前最近的那辆
-    val bus = ArrivalText.nearestBus(status.targetOrder, status.approachingBuses) ?: status.approachingBuses.firstOrNull()
-    val state = if (bus != null) {
-        ArrivalText.stateForBus(status.targetOrder, bus)
-    } else {
-        // 运营时间已写在行左边，这里不重复
-        ArrivalState.NoService("暂无在途车辆")
-    }
-    return ArrivalText.format(state, lineName = status.line.displayLineName, stopName = status.targetStopName)
-}
+internal fun arrivalOf(status: NearbyStopLineStatus): ArrivalDisplay =
+    ArrivalText.forStatus(
+        status = status,
+        nextDepartureIsFromStart = false,
+        lineName = status.line.displayLineName,
+        stopName = status.targetStopName
+    )
 
 /** 状态文字里出现这些词就算不在运营（「末班已过」「暂停运营」「不在运营时间」等） */
 private val OUT_OF_SERVICE_WORDS = listOf("末班已过", "停运", "暂停运营", "不在运营", "非运营", "未运营", "收班")

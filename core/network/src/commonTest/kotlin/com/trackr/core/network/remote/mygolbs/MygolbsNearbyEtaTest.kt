@@ -1,5 +1,8 @@
 package com.trackr.core.network.remote.mygolbs
 
+import com.trackr.core.domain.arrival.ArrivalRules
+import com.trackr.core.domain.arrival.ArrivalText
+import com.trackr.core.domain.arrival.ArrivalTone
 import com.trackr.core.network.testing.MockReply
 import com.trackr.core.network.testing.mockHttpClient
 import io.ktor.http.decodeURLPart
@@ -110,6 +113,23 @@ class MygolbsNearbyEtaTest {
             .getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
 
         assertTrue(stops.single().lines.single().approachingBuses.isEmpty())
+    }
+
+    @Test
+    fun nearby_lessThanOneMinute_isArriving_notNoEta() = runBlocking {
+        // 上游 busToStationTime = 0 表示「小于1分钟」（busToStationTimeTips = "小于1分钟"），
+        // 车已经在最后一站区间里。以前当成「无预测」，页面退成「1站 · 暂无到站时间」。
+        val stops = client(cmd104Reply = { cmd104(count = 1, minutes = 0.0) })
+            .getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
+
+        val status = stops.single().lines.single()
+        val bus = status.approachingBuses.single()
+        assertEquals(status.targetOrder, bus.order, "车就在本站区间里，位置按本站算")
+        assertTrue(ArrivalRules.isEtaImminent(bus.etaSeconds), "0 分钟要落进「即将进站」区间")
+
+        val display = ArrivalText.format(ArrivalText.stateForBus(status.targetOrder, bus))
+        assertEquals("到站了", display.value, "不能再退成「1站 · 暂无到站时间」")
+        assertEquals(ArrivalTone.Go, display.tone, "即将进站要用绿色")
     }
 
     @Test
