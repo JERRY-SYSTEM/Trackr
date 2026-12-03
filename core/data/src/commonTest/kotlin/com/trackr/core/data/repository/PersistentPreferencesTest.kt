@@ -46,7 +46,8 @@ class PersistentPreferencesTest {
         ))
         val settings = DefaultSettingsRepository.create(store, SerialWriter(backgroundScope))
         assertEquals("上海", settings.selectedCity.value.cityName)
-        assertEquals(EngineMode.CHELAILE, settings.engineMode.value)
+        // 默认数据源是恭交数据
+        assertEquals(EngineMode.MYGOLBS, settings.engineMode.value)
         assertEquals(ThemeMode.System, settings.themeMode.value)
         assertEquals(1, settings.nearbyStopsCount.value)
         assertEquals(AlertThreshold.MAX_STOPS, settings.alertThresholdStops.value)

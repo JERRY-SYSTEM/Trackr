@@ -669,12 +669,7 @@ class BusHomeViewModel(
 
             // 三个数据源对城市的覆盖是重叠 + 互补的：当前源不支持这个城市时，这一城临时换源，
             // 但**不改**用户选的默认数据源（改了以后回到自己城市就一直在用别家）。
-            // 实际换源由 SettingsRepository.engineModeFor(city) 在查询时算，这里只负责说一声。
-            val preferred = settings.engineMode.value
-            val engineForCity = settings.engineModeFor(city)
-            if (engineForCity != preferred) {
-                addMessage(engineSwitchedMessage(city, preferred, engineForCity))
-            }
+            // 换源由 SettingsRepository.engineModeFor(city) 在查询时算，界面上不提示。
 
             edit {
                 it.copy(
@@ -696,10 +691,6 @@ class BusHomeViewModel(
             refreshFavoritesRealtime()
         }
     }
-
-    /** 「默认数据源不支持这个城市，这一城临时换了源」的说明，说清设置没被改 */
-    private fun engineSwitchedMessage(city: TransitCity, preferred: EngineMode, actual: EngineMode): String =
-        "${city.cityName}查不到${preferred.displayName}的数据，已临时改用${actual.displayName}（默认数据源没有改）"
 
     fun setEngineMode(mode: EngineMode) {
         settings.setEngineMode(mode)

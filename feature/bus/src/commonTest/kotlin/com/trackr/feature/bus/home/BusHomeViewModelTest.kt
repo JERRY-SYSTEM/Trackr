@@ -168,7 +168,7 @@ class BusHomeViewModelTest {
     }
 
     @Test
-    fun testSelectCity_unsupportedByDefaultEngine_keepsSettingAndTellsUser() = runTest(main.dispatcher) {
+    fun testSelectCity_unsupportedByDefaultEngine_keepsSetting() = runTest(main.dispatcher) {
         val fanxian = TransitCity(
             cityId = "",
             cityName = "范县",
@@ -187,13 +187,9 @@ class BusHomeViewModelTest {
         // 默认数据源没被改：回到上海还是来乐数据
         assertEquals(EngineMode.CHELAILE, fakeRepository.settings.engineMode.value)
         assertEquals(EngineMode.CHELAILE, fakeRepository.settings.engineModeFor(shanghai))
-        // 但查范县用初心数据
+        // 但查范县用初心数据；界面上不弹提示
         assertEquals(EngineMode.LENZ, fakeRepository.settings.engineModeFor(fanxian))
-        // 并且告诉用户这一次是临时换源
-        assertTrue(
-            viewModel.uiState.value.userMessages.any { it.text.contains("已临时改用") },
-            "换源要说明，别让用户以为设置被改了"
-        )
+        assertTrue(viewModel.uiState.value.userMessages.isEmpty(), "临时换源不打扰用户")
     }
 
     @Test

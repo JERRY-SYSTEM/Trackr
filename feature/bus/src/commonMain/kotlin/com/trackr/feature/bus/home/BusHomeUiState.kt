@@ -62,7 +62,7 @@ data class BusHomeUiState(
     /** 全部追踪会话（可以同时追多项）；没在追踪时为空 */
     val trackingSessions: List<TrackingSession> = emptyList(),
     val isRefreshing: Boolean = false,
-    val engineMode: EngineMode = EngineMode.CHELAILE,
+    val engineMode: EngineMode = EngineMode.MYGOLBS,
     /** 当前连不上数据源的城市名（掌上出行一城一服务器，常在线的没几台） */
     val unreachableCityNames: Set<String> = emptySet(),
     /** 当前城市能整体列出来的线路（掌上出行县级城市）；别的数据源列不了，是空的 */

@@ -284,8 +284,8 @@ class TransitRepository(
     }
 
     private fun loadInitialEngineMode(): EngineMode {
-        val modeStr = initial.engineMode ?: EngineMode.CHELAILE.name
-        return runCatching { EngineMode.valueOf(modeStr) }.getOrDefault(EngineMode.CHELAILE)
+        val modeStr = initial.engineMode ?: EngineMode.MYGOLBS.name
+        return runCatching { EngineMode.valueOf(modeStr) }.getOrDefault(EngineMode.MYGOLBS)
     }
 
     override fun setEngineMode(mode: EngineMode) {

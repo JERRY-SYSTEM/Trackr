@@ -206,40 +206,20 @@ fun MeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // 长辈版开关（SettingsRepository.uiMode）
-            item(key = "group_display", contentType = "settings_group") {
-                SettingsGroup(title = stringResource(MeRes.string.me_group_display)) {
-                    item {
-                        SwitchRow(
-                            title = stringResource(MeRes.string.me_elder_mode),
-                            subtitle = stringResource(MeRes.string.me_elder_mode_desc),
-                            checked = state.elderMode,
-                            onCheckedChange = { onEvent(MeEvent.SetElderMode(it)) }
-                        )
-                    }
-                    item {
-                        DropdownSettingRow(
-                            title = stringResource(MeRes.string.me_rail_mode),
-                            subtitle = stringResource(MeRes.string.me_rail_mode_desc),
-                            value = railModeLabel(state.railMode),
-                            options = RailMode.entries,
-                            selected = state.railMode,
-                            label = ::railModeLabel,
-                            onSelect = { onEvent(MeEvent.SetRailMode(it)) }
-                        )
-                    }
-                    item {
-                        SettingRow(
-                            title = stringResource(MeRes.string.theme_title),
-                            value = themeModeLabels.getValue(state.themeMode),
-                            onClick = { onEvent(MeEvent.OpenThemeSettings) }
-                        )
-                    }
-                }
-            }
-
             item(key = "group_trip", contentType = "settings_group") {
                 SettingsGroup(title = stringResource(MeRes.string.me_group_travel)) {
+                    // 默认数据源排第一条（也是整页第一条）：进设置就能看到
+                    item {
+                        DropdownSettingRow(
+                            title = stringResource(MeRes.string.me_data_source),
+                            subtitle = stringResource(MeRes.string.me_data_source_desc),
+                            value = engineModeLabel(state.engineMode),
+                            options = EngineMode.entries,
+                            selected = state.engineMode,
+                            label = ::engineModeLabel,
+                            onSelect = { onEvent(MeEvent.SetEngineMode(it)) }
+                        )
+                    }
                     // 定位相关（issue #71）：先给「要不要自动刷新」，再给「刷新时发多准的坐标」
                     item {
                         SwitchRow(
@@ -258,17 +238,6 @@ fun MeScreen(
                             selected = state.nearbyLocationPolicy,
                             label = ::nearbyLocationPolicyLabel,
                             onSelect = { onEvent(MeEvent.SetNearbyLocationPolicy(it)) }
-                        )
-                    }
-                    item {
-                        DropdownSettingRow(
-                            title = stringResource(MeRes.string.me_data_source),
-                            subtitle = stringResource(MeRes.string.me_data_source_desc),
-                            value = engineModeLabel(state.engineMode),
-                            options = EngineMode.entries,
-                            selected = state.engineMode,
-                            label = ::engineModeLabel,
-                            onSelect = { onEvent(MeEvent.SetEngineMode(it)) }
                         )
                     }
                     item {
@@ -345,6 +314,38 @@ fun MeScreen(
                             subtitle = state.remindersSubtitle,
                             value = if (state.reminders.isEmpty()) stringResource(MeRes.string.me_reminders_none) else stringResource(MeRes.string.me_reminders_count, state.reminders.size),
                             onClick = { showRemindersSheet = true }
+                        )
+                    }
+                }
+            }
+
+            // 长辈版开关（SettingsRepository.uiMode）
+            item(key = "group_display", contentType = "settings_group") {
+                SettingsGroup(title = stringResource(MeRes.string.me_group_display)) {
+                    item {
+                        SwitchRow(
+                            title = stringResource(MeRes.string.me_elder_mode),
+                            subtitle = stringResource(MeRes.string.me_elder_mode_desc),
+                            checked = state.elderMode,
+                            onCheckedChange = { onEvent(MeEvent.SetElderMode(it)) }
+                        )
+                    }
+                    item {
+                        DropdownSettingRow(
+                            title = stringResource(MeRes.string.me_rail_mode),
+                            subtitle = stringResource(MeRes.string.me_rail_mode_desc),
+                            value = railModeLabel(state.railMode),
+                            options = RailMode.entries,
+                            selected = state.railMode,
+                            label = ::railModeLabel,
+                            onSelect = { onEvent(MeEvent.SetRailMode(it)) }
+                        )
+                    }
+                    item {
+                        SettingRow(
+                            title = stringResource(MeRes.string.theme_title),
+                            value = themeModeLabels.getValue(state.themeMode),
+                            onClick = { onEvent(MeEvent.OpenThemeSettings) }
                         )
                     }
                 }

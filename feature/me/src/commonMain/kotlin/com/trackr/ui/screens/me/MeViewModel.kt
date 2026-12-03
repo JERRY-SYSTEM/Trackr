@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
  * @param elderMode 长辈版开关（`SettingsRepository.uiMode` 是不是 Elder）
  */
 data class MeUiState(
-    val engineMode: EngineMode = EngineMode.CHELAILE,
+    val engineMode: EngineMode = EngineMode.MYGOLBS,
     val preferredTransitCode: TransitCodeProvider = TransitCodeProvider.ASK_ALWAYS,
     val showTransitCodeButton: Boolean = true,
     val autoStopAfterBoarding: Boolean = true,
