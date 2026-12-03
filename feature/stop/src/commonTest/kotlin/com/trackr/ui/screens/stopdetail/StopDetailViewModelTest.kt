@@ -282,43 +282,40 @@ class StopDetailViewModelTest {
     }
 
     /**
-     * 掌上公交按站名查站点，上下行挤在同一个站里（方向写在每条线自己身上）：
-     * 页面按方向拆成两个站台，「换向」能来回换，标签按各岸最常见的终点写「往 X」。
+     * 掌上公交按站名查站点：上下行混在一个 [NearbyStop] 里，但「上行 / 下行」是**每条线自己**的相对方向，
+     * 不是物理方向。同一个单向站台上，738路上行、其余线路下行是正常的，绝不能据此拆成两个站台
+     * （厦门「新店山前」就是 4 条线被拆成 3 + 1）。这里守住「不拆」。
      */
     @Test
-    fun testMygolbsStop_splitsByDirection_andFlipSwitchesPlatform() = runTest(main.dispatcher) {
-        val up = NearbyStopLineStatus(
+    fun testMygolbsStop_keepsSinglePlatform_evenWhenLineDirectionsDiffer() = runTest(main.dispatcher) {
+        fun status(lineName: String, direction: Int, endStop: String) = NearbyStopLineStatus(
             line = BusLineDirection(
-                lineId = "mg:0:莆田:1路:1",
-                name = "1路",
-                startStop = "市检察院",
-                endStop = "火车站",
-                direction = 0,
+                lineId = "mg:0:厦门:$lineName:${if (direction == 0) 1 else 2}",
+                name = lineName,
+                startStop = "起点",
+                endStop = endStop,
+                direction = direction,
                 source = DataSourceType.MYGOLBS
             ),
             targetOrder = 3,
-            targetStopId = "mg:莆田:东站",
-            targetStopName = "东站",
+            targetStopId = "mg:厦门:新店山前",
+            targetStopName = "新店山前",
             statusText = "3站"
-        )
-        val down = up.copy(
-            line = up.line.copy(
-                lineId = "mg:0:莆田:1路:2",
-                startStop = "火车站",
-                endStop = "市检察院",
-                direction = 1
-            )
         )
         fakeRepository.stopDetailResult = Result.success(
             listOf(
                 NearbyStop(
-                    stopId = "mg:莆田:东站",
-                    name = "东站",
-                    physicalStId = "mg:莆田:东站",
-                    namesakeStId = "mg:莆田:东站",
+                    stopId = "mg:厦门:新店山前",
+                    name = "新店山前",
+                    physicalStId = "mg:厦门:新店山前",
+                    namesakeStId = "mg:厦门:新店山前",
                     source = DataSourceType.MYGOLBS,
-                    platformCount = 2,
-                    lines = listOf(up, down)
+                    lines = listOf(
+                        status("700路", 1, "马巷"),
+                        status("738路", 0, "新店"),
+                        status("752路", 1, "马巷"),
+                        status("754路", 1, "马巷")
+                    )
                 )
             )
         )
@@ -326,19 +323,15 @@ class StopDetailViewModelTest {
         testScheduler.runCurrent()
 
         val state = viewModel.uiState.value
-        assertEquals(2, state.stops.size)
-        assertEquals(listOf("往 火车站", "往 市检察院"), state.platformLabels)
-        assertEquals("往 火车站", state.selectedPlatformLabel)
-        assertEquals(listOf("1路"), state.rows.map { it.lineName })
+        assertEquals(1, state.stops.size, "同一个站台不拆")
+        assertEquals(4, state.rows.size)
+        assertEquals("", state.selectedPlatformLabel)
 
-        viewModel.onEvent(StopDetailEvent.FlipPlatform)
-        testScheduler.runCurrent()
-        assertEquals(1, viewModel.uiState.value.selectedStopIndex)
-        assertEquals("往 市检察院", viewModel.uiState.value.selectedPlatformLabel)
-
+        // 只有一个站台，换向什么也不做（不会把线路换没）
         viewModel.onEvent(StopDetailEvent.FlipPlatform)
         testScheduler.runCurrent()
         assertEquals(0, viewModel.uiState.value.selectedStopIndex)
+        assertEquals(4, viewModel.uiState.value.rows.size)
     }
 
     @Test

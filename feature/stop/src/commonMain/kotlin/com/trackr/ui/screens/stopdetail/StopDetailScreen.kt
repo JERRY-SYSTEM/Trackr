@@ -71,6 +71,7 @@ import com.trackr.core.designsystem.component.LocalSegmentedShape
 import com.trackr.core.designsystem.component.SegmentedGroup
 import com.trackr.core.designsystem.component.TopBarIconButton
 import com.trackr.core.designsystem.component.clipContentTo
+import com.trackr.core.designsystem.component.TrackrPillButton
 import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.eta
@@ -430,11 +431,12 @@ private fun LazyListScope.lineItems(state: StopDetailUiState, onEvent: (StopDeta
 }
 
 /**
- * 列表上方那一行：左边「换向」，右边排序切换，两边同高。
+ * 列表上方那一行：左边「换向」，右边排序切换，两颗胶囊同高同取色（`secondaryContainer`，
+ * 和收藏栏「全部」chip 一致），读起来是同一族操作。
  *
  * 换向以前是一排「往 X」胶囊（每个同名站台一个），线多的时候挤成横向滚动条，
  * 而且每条线的起点终点都不一样，胶囊名只能按出现最多的终点猜，看着像方向，其实不是。
- * 现在只留一个键：点一下切到下一个站台，当前在哪一岸写在旁边。
+ * 现在只留一颗「⇄ 换向」：点一下切到下一个同名站台。
  */
 @Composable
 private fun StopDetailToolbar(state: StopDetailUiState, canFlip: Boolean, onEvent: (StopDetailEvent) -> Unit) {
@@ -443,37 +445,20 @@ private fun StopDetailToolbar(state: StopDetailUiState, canFlip: Boolean, onEven
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (canFlip) {
-            val platformLabel = state.selectedPlatformLabel
-            TextButton(
+            TrackrPillButton(
+                text = stringResource(StopRes.string.stop_flip_direction),
                 onClick = { onEvent(StopDetailEvent.FlipPlatform) },
-                contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.testTag(StopDetailTags.FLIP_PLATFORM)
-            ) {
-                Icon(
-                    imageVector = TrackrIcons.Swap,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(StopRes.string.stop_flip_direction),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                if (platformLabel.isNotBlank()) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = platformLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 110.dp)
+                modifier = Modifier.testTag(StopDetailTags.FLIP_PLATFORM),
+                leading = {
+                    Icon(
+                        imageVector = TrackrIcons.Swap,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-            }
+            )
         }
+        // 没有换向时这颗弹簧把排序推到右边，和以前一样右对齐
         Spacer(Modifier.weight(1f))
         if (state.rows.size > 1) {
             LineSortToggle(

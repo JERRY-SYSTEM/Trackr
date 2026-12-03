@@ -14,7 +14,6 @@ import com.trackr.core.domain.platform.ProcessMonotonicClock
 import com.trackr.core.domain.platform.TrackingController
 import com.trackr.core.domain.platform.TransitCodeLauncher
 import com.trackr.core.domain.tracking.WatchTogetherRoute
-import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.FavoriteStation
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.NearbyStop
@@ -298,7 +297,7 @@ class StopDetailViewModel(
             result.onSuccess { rawStopList ->
                 // 若站点缺少 distanceMeters，且用户位置和站点坐标都已知，计算实际测地距离。
                 // 坐标 0,0 是「没给」，不能拿去算：否则会算出上万公里。
-                val stopList = platformize(if (userLoc != null) {
+                val stopList = if (userLoc != null) {
                     rawStopList.map { s ->
                         if ((s.distanceMeters ?: 0) <= 0 && s.wgsLat > 0.0 && s.wgsLng > 0.0) {
                             val dist = RouteProjectionMath.calculateDistanceMeters(
@@ -307,7 +306,7 @@ class StopDetailViewModel(
                             s.copy(distanceMeters = dist)
                         } else s
                     }
-                } else rawStopList)
+                } else rawStopList
 
                 val resolvedName = stopList.firstOrNull()?.name?.takeIf { it.isNotBlank() }
                     ?: initialStopName.ifBlank { "站点详情" }
@@ -412,33 +411,6 @@ class StopDetailViewModel(
         val size = state.stops.size
         if (size < 2) return
         selectStopIndex((state.selectedStopIndex + 1) % size)
-    }
-
-    /**
-     * 数据源没有站台 id 时补出「站台」：掌上公交按站名查站点，一个站名把上下行都塞在同一个
-     * [NearbyStop] 里（方向写在每条线自己身上），于是页面永远只有一个站台、「换向」也没得换。
-     * 这里按方向把它拆成两个站台，和车来了的「往北 / 往南」对齐。
-     *
-     * 拆出来的站台共用 [NearbyStop.stopId]（追踪、收藏、一起等还是认这个站），
-     * 只把 `physicalStId` 按方向区分开，页面靠它记住当前看的是哪一岸。
-     */
-    private fun platformize(stops: List<NearbyStop>): List<NearbyStop> {
-        val single = stops.singleOrNull() ?: return stops
-        if (single.source != DataSourceType.MYGOLBS) return stops
-        val groups = single.lines
-            .filter { it.line.lineId.isNotBlank() }
-            .groupBy { it.line.direction }
-            .toSortedMap()
-        // 只有一岸有车（单方向站点）就不拆，省得换过去是空列表
-        if (groups.size < 2) return stops
-        val baseId = single.physicalStId?.takeIf { it.isNotBlank() } ?: single.stopId
-        return groups.map { (direction, lines) ->
-            single.copy(
-                physicalStId = "$baseId#$direction",
-                lines = lines,
-                platformCount = groups.size
-            )
-        }
     }
 
     fun selectStopIndex(index: Int) {

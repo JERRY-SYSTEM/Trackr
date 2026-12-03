@@ -221,6 +221,7 @@ fun TrackrPillButton(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Surface(
@@ -231,10 +232,16 @@ fun TrackrPillButton(
         contentColor = contentColor,
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, end = if (trailing == null) 12.dp else 4.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(
+                start = if (leading == null) 12.dp else 10.dp,
+                end = if (trailing == null) 12.dp else 4.dp,
+                top = 6.dp,
+                bottom = 6.dp
+            ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (leading == null) 2.dp else 4.dp),
         ) {
+            leading?.invoke()
             Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             trailing?.invoke()
         }

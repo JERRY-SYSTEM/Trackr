@@ -104,9 +104,9 @@ class StopDetailScreenTest {
     @Test
     fun normalMode_showsPlatformsRowsAndNoViewAllLink() {
         setContent(base)
-        // 左上角「换向」+ 当前在哪一岸；旧的「往 X」胶囊不再画，只留一个键
+        // 左上角一颗「⇄ 换向」胶囊；旧的「往 X」胶囊和站台名都不再画
         composeTestRule.onNodeWithText("换向").assertIsDisplayed()
-        composeTestRule.onNodeWithText("往 科技园").assertIsDisplayed()
+        composeTestRule.onNodeWithText("往 科技园").assertDoesNotExist()
         composeTestRule.onNodeWithText("往 蛇口港").assertDoesNotExist()
         composeTestRule.onNodeWithText("120米 · 2 条线").assertIsDisplayed()
         composeTestRule.onNodeWithText("→ 科技园").assertIsDisplayed()
