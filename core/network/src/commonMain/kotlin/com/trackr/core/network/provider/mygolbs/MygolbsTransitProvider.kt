@@ -88,9 +88,10 @@ class MygolbsTransitProvider(
         wgsLng: Double,
         limit: Int
     ): List<NearbyStop> {
-        // 掌上公交按站名查站，一个站名把上下行混在一起、没有站台 id，
-        // 客户端没法可靠地区分「同名站台」（上下行是每条线自己的相对方向，不是物理方向），
-        // 所以这里不写 platformCount：首页不显示「N 个同名站台」，站点页也不画「换向」。
+        // 掌上公交按站名查站，一个站名把上下行混在一起、没有站台 id。
+        // 首页要一次查十几个站，按站台拆开得给每个站补查好几条线的站表，代价不成比例，
+        // 所以这里不写 platformCount：首页不显示「N 个同名站台」。
+        // 站台级的拆分放在站点详情页（那里本来就要加载站表，见 MygolbsApiClient.getStopPlatforms）。
         return mygolbsClient.getNearbyStops(city.cityName, wgsLat, wgsLng, limit)
     }
 
@@ -109,19 +110,21 @@ class MygolbsTransitProvider(
             return emptyList()
         }
 
-        val stop = runCatching {
-            mygolbsClient.getStopLines(city.cityName, cleanName)
+        // 同名站可能对应两个物理站台（马路两侧各一个），这里按坐标把它们分开返回：
+        // 站点页的「换向」就是在这些站台之间切换。
+        val platforms = runCatching {
+            mygolbsClient.getStopPlatforms(city.cityName, cleanName)
         }.getOrNull()
 
-        if (stop == null || stop.isPureSubwayStation) {
+        if (platforms.isNullOrEmpty() || platforms.all { it.isPureSubwayStation }) {
             return emptyList()
         }
 
-        // 掌上公交的站点接口不带站点坐标；调用方本来就把坐标传进来了，直接用，
-        // 并顺手按用户位置算距离。以前这里返回 0,0，页面会显示到几内亚湾的「上万公里」。
-        val stationLat = request.stationLat?.takeIf { it > 0.0 } ?: stop.wgsLat
-        val stationLng = request.stationLng?.takeIf { it > 0.0 } ?: stop.wgsLng
-        return listOf(
+        // 掌上公交的站点接口不带站点坐标；站台拆分后每个站台有自己的坐标，
+        // 拆不出坐标时才用调用方传进来的（以前这里返回 0,0，页面会显示到几内亚湾的「上万公里」）。
+        return platforms.map { stop ->
+            val stationLat = stop.wgsLat.takeIf { it > 0.0 } ?: request.stationLat?.takeIf { it > 0.0 } ?: 0.0
+            val stationLng = stop.wgsLng.takeIf { it > 0.0 } ?: request.stationLng?.takeIf { it > 0.0 } ?: 0.0
             stop.copy(
                 wgsLat = stationLat,
                 wgsLng = stationLng,
@@ -133,7 +136,7 @@ class MygolbsTransitProvider(
                     stationLng = stationLng
                 )
             )
-        )
+        }
     }
 
     override suspend fun getLineDetail(

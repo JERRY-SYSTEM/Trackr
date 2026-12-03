@@ -97,6 +97,24 @@ class MygolbsApiClient(
         /** 发车时刻表 CMD=207 短缓存：同一线路方向 30 秒内复用 */
         const val TIMETABLE_TTL_MS = 30_000L
 
+        /**
+         * 同一个物理站台在 CMD=103 站表里的坐标偏差上限。
+         * 实测同一站台各线给的坐标完全一致，对向站台相距 100 米以上，60 米足够分开了。
+         */
+        const val PLATFORM_CLUSTER_RADIUS_METERS = 60.0
+
+        /**
+         * 某条线某方向的站点坐标离站台超过这个距离，就认为它停的是**对面**那个站台。
+         * 取 120 米：实测跨侧线路的偏差在 150 米上下，同侧偏差基本为 0，留足余量避免误杀。
+         */
+        const val PLATFORM_MATCH_RADIUS_METERS = 120.0
+
+        /** 探测站台坐标时最多看几条线的上下行（每条线两次 CMD=103，都是线路详情共用的 12 小时缓存） */
+        const val PLATFORM_PROBE_LINES = 4
+
+        /** 掌上公交的方向码：1 = 上行，2 = 下行 */
+        private val UP_DOWN_CODES = listOf("1", "2")
+
         private val BEIJING = TimeZone.of("Asia/Shanghai")
 
         /** 时刻表拿不到时的固定说法（和改造前一致，避免 UI 文案漂移） */
@@ -445,7 +463,10 @@ class MygolbsApiClient(
     }
 
     /**
-     * 根据站点名获取停靠该站点的所有线路及实时状态（CMD=105）
+     * 根据站点名获取停靠该站点的所有线路及实时状态（CMD=105），**按站名合并、不区分站台**。
+     *
+     * 站点详情页要用 [getStopPlatforms]（会把马路两侧的物理站台分开）；
+     * 这个不带站台拆分、也不带坐标，方向由上游随便挑一侧，只适合不关心站台的场景。
      */
     suspend fun getStopLines(cityName: String, stationName: String): NearbyStop = withContext(Dispatchers.IO) {
         val normalizedCity = normalizeCityName(cityName)
@@ -461,7 +482,7 @@ class MygolbsApiClient(
     }
 
     private fun emptyStopLines(normalizedCity: String, cleanStation: String): NearbyStop {
-        val stopId = "mg:$normalizedCity:$cleanStation"
+        val stopId = MygolbsIds.stopId(normalizedCity, cleanStation)
         return NearbyStop(
             stopId = stopId,
             name = cleanStation,
@@ -470,6 +491,171 @@ class MygolbsApiClient(
             source = DataSourceType.MYGOLBS
         )
     }
+
+    /** 一个物理站台的位置（CMD=103 站表里同名站聚出来的坐标中心） */
+    private data class PlatformCoord(val lat: Double, val lng: Double)
+
+    /**
+     * 站点详情用：按**物理站台**拆开同名站点，返回每个站台自己的线路。
+     *
+     * 掌上公交只有站名、没有站台 id，但它并不是拿不到反向站台：
+     * - CMD=103 站表里每个站都带坐标，同一条线的上行和下行在「岳阳小区站」这种对向站台
+     *   给出的坐标是**两个不同的点**（实测厦门相差 150 米左右），按坐标聚类就能把站台分出来；
+     * - CMD=105 的 `upperOrDown` 是「相对我所在位置」的方向，把站台坐标当 MYLAT/MYLNG 传进去，
+     *   上游就会按那个站台给方向。不传时它随便挑一侧，方向可能是反的。
+     *
+     * 所以这里先探坐标、再按站台重新各查一次。**聚不出第二个站台就老老实实返回一个**——
+     * 像厦门「新店山前站」4 条线（790/751/722 上行 + 738 下行）本来就只有一个站台，
+     * 以前按 `upperOrDown` 分组把它拆成 3+1，是错的。
+     */
+    suspend fun getStopPlatforms(cityName: String, stationName: String): List<NearbyStop> = withContext(Dispatchers.IO) {
+        val normalizedCity = normalizeCityName(cityName)
+        val cleanStation = stationName.trim()
+        if (cleanStation.isBlank()) return@withContext emptyList()
+
+        val base = try {
+            fetchStopLines(normalizedCity, cleanStation, verifyOrders = true)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            emptyStopLines(normalizedCity, cleanStation)
+        }
+        if (base.lines.isEmpty()) return@withContext listOf(base)
+
+        val platforms = discoverPlatformCoords(normalizedCity, cleanStation, base)
+        if (platforms.size < 2) {
+            val coord = platforms.firstOrNull()
+            return@withContext listOf(
+                if (coord == null) base else base.copy(wgsLat = coord.lat, wgsLng = coord.lng)
+            )
+        }
+
+        val perPlatform = platforms.mapIndexedNotNull { index, coord ->
+            val stop = try {
+                fetchStopLines(
+                    normalizedCity = normalizedCity,
+                    cleanStation = cleanStation,
+                    verifyOrders = true,
+                    myLat = coord.lat,
+                    myLng = coord.lng
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                null
+            } ?: return@mapIndexedNotNull null
+
+            // 上游的线路集合是整站并集，会带上只停对向站台的车：按站表坐标剔掉
+            val kept = stop.lines.filter { lineBelongsHere(it, normalizedCity, cleanStation, coord) }
+            if (kept.isEmpty()) return@mapIndexedNotNull null
+            stop.copy(
+                physicalStId = MygolbsIds.platformId(normalizedCity, cleanStation, index + 1),
+                wgsLat = coord.lat,
+                wgsLng = coord.lng,
+                lines = kept,
+                platformCount = platforms.size
+            )
+        }
+
+        // 拆完只剩一个站台（另一个查失败 / 线路全被剔掉）：退回单站台，别让「换向」点了没变化
+        if (perPlatform.size < 2) {
+            return@withContext listOf(base.copy(platformCount = 1))
+        }
+        perPlatform
+    }
+
+    /**
+     * 探出这个站名下的物理站台坐标：拿前几条线的上下行去 CMD=103 站表里找同名站的坐标，再按距离聚类。
+     * 站表走 [routeStaticCache]（12 小时，和线路详情共用），正常情况不会再打网络。
+     */
+    private suspend fun discoverPlatformCoords(
+        normalizedCity: String,
+        cleanStation: String,
+        base: NearbyStop
+    ): List<PlatformCoord> {
+        val refs = base.lines
+            .mapNotNull { MygolbsIds.parseLineId(it.line.lineId) }
+            .distinctBy { it.lineName }
+            .take(PLATFORM_PROBE_LINES)
+        if (refs.isEmpty()) return emptyList()
+
+        val coords = ArrayList<PlatformCoord>(refs.size * 2)
+        for (ref in refs) {
+            for (direction in UP_DOWN_CODES) {
+                stationCoordOf(normalizedCity, ref, direction, cleanStation)?.let(coords::add)
+            }
+        }
+        return clusterPlatformCoords(coords)
+    }
+
+    /** 这条线这个方向的站表里，[cleanStation] 那一站的坐标 */
+    private suspend fun stationCoordOf(
+        normalizedCity: String,
+        ref: MygolbsIds.LineRef,
+        direction: String,
+        cleanStation: String
+    ): PlatformCoord? {
+        val stops = routeStaticStops(ref, normalizedCity, direction) ?: return null
+        val order = StopOrderResolver.resolve(stops, 0, cleanStation) ?: return null
+        val stop = stops.firstOrNull { it.order == order } ?: return null
+        return if (stop.wgsLat > 0.0 && stop.wgsLng > 0.0) PlatformCoord(stop.wgsLat, stop.wgsLng) else null
+    }
+
+    /** CMD=103 站表：先看缓存，没有才现查（受 [routeStaticSemaphore] 限流） */
+    private suspend fun routeStaticStops(
+        ref: MygolbsIds.LineRef,
+        normalizedCity: String,
+        direction: String
+    ): List<BusStop>? {
+        val key = routeStaticKey(ref.cityCode, normalizedCity, ref.lineName, direction)
+        routeStaticCache.getCached(key)?.stops?.let { return it }
+        return try {
+            routeStaticSemaphore.withPermit {
+                loadRouteStatic(ref.cityCode, normalizedCity, ref.lineName, direction)
+            }.stops
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** 把坐标按距离聚类（单链聚类），返回每个簇的中心；顺序按纬度、经度排，保证站台编号稳定 */
+    private fun clusterPlatformCoords(coords: List<PlatformCoord>): List<PlatformCoord> {
+        if (coords.isEmpty()) return emptyList()
+        val clusters = ArrayList<MutableList<PlatformCoord>>()
+        for (coord in coords) {
+            val hit = clusters.firstOrNull { cluster ->
+                cluster.any { distanceBetween(it, coord) < PLATFORM_CLUSTER_RADIUS_METERS }
+            }
+            if (hit != null) hit.add(coord) else clusters.add(mutableListOf(coord))
+        }
+        return clusters
+            .map { cluster ->
+                PlatformCoord(
+                    lat = cluster.sumOf { it.lat } / cluster.size,
+                    lng = cluster.sumOf { it.lng } / cluster.size
+                )
+            }
+            .sortedWith(compareBy({ it.lat }, { it.lng }))
+    }
+
+    /** 这条线这个方向是不是真的停在这个站台上；站表里查不到就不下结论（保留） */
+    private suspend fun lineBelongsHere(
+        status: NearbyStopLineStatus,
+        normalizedCity: String,
+        cleanStation: String,
+        coord: PlatformCoord
+    ): Boolean {
+        val ref = MygolbsIds.parseLineId(status.line.lineId) ?: return true
+        val own = stationCoordOf(normalizedCity, ref, ref.direction, cleanStation) ?: return true
+        return distanceBetween(own, coord) <= PLATFORM_MATCH_RADIUS_METERS
+    }
+
+    private fun distanceBetween(a: PlatformCoord, b: PlatformCoord): Double =
+        RouteProjectionMath.calculateDistanceMeters(a.lat, a.lng, b.lat, b.lng)?.toDouble()
+            ?: Double.MAX_VALUE
+
 
     /**
      * 掌上公交的方向首末班时段：上行（1）用 `seutimes`，下行（2）用 `sedtimes`。
@@ -508,13 +694,29 @@ class MygolbsApiClient(
 
     /**
      * 附近站专用：CMD=105 结果 20 秒内复用，并限制并发；失败时不缓存，返回空线路站点
+     *
+     * @param lat / @param lng 站点自己的坐标：带上它上游才会按「最近的那个站台」给方向，
+     *   不带时同一路车可能显示成反向。缓存按城市+站名，坐标不会变，不影响命中率。
      */
-    private suspend fun getStopLinesForNearby(normalizedCity: String, stationName: String): NearbyStop {
+    private suspend fun getStopLinesForNearby(
+        normalizedCity: String,
+        stationName: String,
+        lat: Double,
+        lng: Double
+    ): NearbyStop {
         val cleanStation = stationName.trim()
         return try {
             nearbyStopLinesCache.get("$normalizedCity|$cleanStation") {
                 // 附近站一次查很多站，不为核对站序逐条线补查站表，只用已缓存的站表核对
-                stopLinesSemaphore.withPermit { fetchStopLines(normalizedCity, cleanStation, verifyOrders = false) }
+                stopLinesSemaphore.withPermit {
+                    fetchStopLines(
+                        normalizedCity = normalizedCity,
+                        cleanStation = cleanStation,
+                        verifyOrders = false,
+                        myLat = lat,
+                        myLng = lng
+                    )
+                }
             }
         } catch (ce: CancellationException) {
             throw ce
@@ -525,21 +727,38 @@ class MygolbsApiClient(
 
     /**
      * CMD=105 请求与解析；网络或上游错误直接抛出，由调用方决定兜底
+     *
+     * @param myLat / @param myLng 查询时「我」所在的坐标。**决定返回哪一侧站台**：
+     *   不传时上游随便挑一侧，同一条线拿到的 `upperOrDown` 可能正好是反向的；
+     *   传了就会按离这个坐标最近的那个物理站台给方向。站台页「换向」靠的就是这个。
      */
     private suspend fun fetchStopLines(
         normalizedCity: String,
         cleanStation: String,
-        verifyOrders: Boolean
+        verifyOrders: Boolean,
+        myLat: Double? = null,
+        myLng: Double? = null
     ): NearbyStop {
-        val stopId = "mg:$normalizedCity:$cleanStation"
+        val stopId = MygolbsIds.stopId(normalizedCity, cleanStation)
         val nowHHMM = beijingNowHHMM()
+        // 模型里的坐标是 WGS-84，上游要 GCJ-02，发出去前必须换回来（不换会偏 250 米，
+        // 站台就落到马路对面去了，方向跟着反）
+        val (outLat, outLng) = if (myLat != null && myLng != null && myLat > 0.0 && myLng > 0.0) {
+            outboundLatLng(myLat, myLng)
+        } else {
+            0.0 to 0.0
+        }
+        val queryLat = outLat.takeIf { it > 0.0 }?.toString().orEmpty()
+        val queryLng = outLng.takeIf { it > 0.0 }?.toString().orEmpty()
         val json = callApi(
             mapOf(
                 "CMD" to "105",
                 "CITYNAME" to normalizedCity,
                 "STATIONNAME" to cleanStation,
-                "MYLAT" to "",
-                "MYLNG" to "",
+                "LAT" to queryLat,
+                "LNG" to queryLng,
+                "MYLAT" to queryLat,
+                "MYLNG" to queryLng,
                 "CITYKEY" to ""
             )
         )
@@ -780,7 +999,7 @@ class MygolbsApiClient(
             coroutineScope {
                 rawStationList.map { (name, lat, lng) ->
                     async {
-                        val stop = getStopLinesForNearby(normalizedCity, name)
+                        val stop = getStopLinesForNearby(normalizedCity, name, lat, lng)
                         stop.copy(
                             wgsLat = if (lat > 0.0) lat else stop.wgsLat,
                             wgsLng = if (lng > 0.0) lng else stop.wgsLng,

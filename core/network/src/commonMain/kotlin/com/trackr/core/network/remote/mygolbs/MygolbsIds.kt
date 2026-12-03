@@ -72,12 +72,23 @@ object MygolbsIds {
 
     fun stopId(cityName: String, stationName: String): String = "$PREFIX$cityName:$stationName"
 
-    /** 从任意 `mg:` 站点 id 里取站名（兼容 `mg:城市:站名` 与 `mg:城市码:城市:站名`） */
+    /**
+     * 站台 id：`mg:{cityName}:{stationName}#{序号}`。
+     *
+     * 掌上公交的站点接口只认站名，一个站名下的几个物理站台给的是同一个 id。
+     * 站点详情页要能「换向」就得有个站台级的标识，序号按站台坐标排序后编（同一次会话里稳定），
+     * 取站名时把 `#…` 去掉就退回站点 id。
+     */
+    fun platformId(cityName: String, stationName: String, index: Int): String =
+        "${stopId(cityName, stationName)}#$index"
+
+    /** 从任意 `mg:` 站点 id 里取站名（兼容 `mg:城市:站名`、`mg:城市码:城市:站名` 与带 `#站台序号` 的站台 id） */
     fun stopNameOf(id: String?): String? = id
         ?.takeIf(::isMygolbsId)
         ?.removePrefix(PREFIX)
         ?.split(":")
         ?.lastOrNull()
+        ?.substringBefore('#')
         ?.takeIf { it.isNotBlank() }
 
     /** 去掉各页面为了区分数据源追加的中文后缀 */

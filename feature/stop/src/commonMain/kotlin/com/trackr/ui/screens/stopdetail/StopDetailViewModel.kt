@@ -394,13 +394,32 @@ class StopDetailViewModel(
         )
     }
 
-    /** 打开时给的站台在结果里的位置；认不出为 null */
+    /**
+     * 打开时给的站台在结果里的位置；认不出为 null。
+     *
+     * 三层认：物理站台 id → 坐标 → 站点 id。
+     * 掌上公交一个站名下的几个物理站台共用同一个站点 id，只能靠坐标认：
+     * 打开页面时带上的是被点那个站台的坐标，挑离它最近的那个。
+     */
     private fun initialPlatformIndex(stops: List<NearbyStop>): Int? {
-        val idx = stops.indexOfFirst { stop ->
-            (physicalStId.isNotBlank() && stop.physicalStId == physicalStId) ||
-                (stopId.isNotBlank() && stop.stopId == stopId)
+        if (stops.isEmpty()) return null
+        if (physicalStId.isNotBlank()) {
+            val byPhysical = stops.indices.filter { stops[it].physicalStId == physicalStId }
+            if (byPhysical.size == 1) return byPhysical.first()
         }
-        return idx.takeIf { it >= 0 }
+        if (stops.size > 1 && stationLat > 0.0 && stationLng > 0.0) {
+            val nearest = stops.indices.minByOrNull { i ->
+                RouteProjectionMath.calculateDistanceMeters(
+                    stationLat, stationLng, stops[i].wgsLat, stops[i].wgsLng
+                )?.toDouble() ?: Double.MAX_VALUE
+            }
+            if (nearest != null) return nearest
+        }
+        if (stopId.isNotBlank()) {
+            val byStop = stops.indices.filter { stops[it].stopId == stopId }
+            if (byStop.size == 1) return byStop.first()
+        }
+        return null
     }
 
     /**

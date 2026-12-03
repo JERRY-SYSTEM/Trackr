@@ -334,6 +334,58 @@ class StopDetailViewModelTest {
         assertEquals(4, viewModel.uiState.value.rows.size)
     }
 
+    /**
+     * 掌上公交一个站名真的对应马路两侧两个物理站台时（厦门「岳阳小区站」），
+     * 数据源会返回两条 [NearbyStop]，各带各的站台 id 和线路——这时「换向」要能来回切。
+     */
+    @Test
+    fun testMygolbsStop_twoPhysicalPlatforms_flipSwitchesBetweenThem() = runTest(main.dispatcher) {
+        fun platform(index: Int, lineName: String, direction: Int, endStop: String) = NearbyStop(
+            stopId = "mg:厦门:岳阳小区",
+            name = "岳阳小区",
+            physicalStId = "mg:厦门:岳阳小区#$index",
+            namesakeStId = "mg:厦门:岳阳小区",
+            source = DataSourceType.MYGOLBS,
+            platformCount = 2,
+            lines = listOf(
+                NearbyStopLineStatus(
+                    line = BusLineDirection(
+                        lineId = "mg:0:厦门:$lineName:${if (direction == 0) 1 else 2}",
+                        name = lineName,
+                        startStop = "起点",
+                        endStop = endStop,
+                        direction = direction,
+                        source = DataSourceType.MYGOLBS
+                    ),
+                    targetOrder = 3,
+                    targetStopId = "mg:厦门:岳阳小区",
+                    targetStopName = "岳阳小区",
+                    statusText = "3站"
+                )
+            )
+        )
+        fakeRepository.stopDetailResult = Result.success(
+            listOf(
+                platform(1, "101路", 0, "会展中心"),
+                platform(2, "101路", 1, "第一码头")
+            )
+        )
+        val viewModel = createViewModel()
+        testScheduler.runCurrent()
+
+        assertEquals(2, viewModel.uiState.value.stops.size, "两侧站台都要出来")
+        assertEquals(1, viewModel.uiState.value.rows.size)
+
+        viewModel.onEvent(StopDetailEvent.FlipPlatform)
+        testScheduler.runCurrent()
+        assertEquals(1, viewModel.uiState.value.selectedStopIndex, "换向切到另一个站台")
+
+        // 再换一次回到原来的站台（两个站台来回换）
+        viewModel.onEvent(StopDetailEvent.FlipPlatform)
+        testScheduler.runCurrent()
+        assertEquals(0, viewModel.uiState.value.selectedStopIndex)
+    }
+
     @Test
     fun testToggleFavorite_updatesFavoriteIds() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
