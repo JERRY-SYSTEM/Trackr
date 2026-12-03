@@ -34,8 +34,8 @@ val amapAndroidKeyRelease = localOrEnv("AMAP_ANDROID_KEY_RELEASE").ifBlank { ama
 val amapWebServiceKey = localOrEnv("AMAP_WEB_KEY")
 
 // 版本号唯一来源：defaultConfig 与 APK 产物命名都读这里，改一处即可
-val appVersionCode = 24
-val appVersionName = "0.3.0-zyoux"
+val appVersionCode = 88
+val appVersionName = "0.8.8-zyoux"
 
 android {
     namespace = "com.trackr"
@@ -141,7 +141,7 @@ android {
 
 /*
  * 产物命名：Trackr-<versionName>-<abi>-<buildType>.apk
- *   例：Trackr-0.3.0-zyoux-arm64-v8a-release.apk
+ *   例：Trackr-0.8.8-zyoux-arm64-v8a-release.apk
  * ABI 分包时每个包按自己的 ABI 命名；没开分包时用 universal 占位。
  * 名字必须在这里就是对的：发布用的是这个文件名，别再靠事后改名纠正。
  */
