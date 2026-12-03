@@ -20,7 +20,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -63,10 +63,16 @@ val LocalSegmentedShape = compositionLocalOf<Shape> { RoundedCornerShape(Segment
  * 为什么不用 [androidx.compose.ui.draw.clip]：`clip` 是 `graphicsLayer`，它同时会裁掉命中区域，
  * 非等角圆角（首尾 16、中间 4）的行一裁，行内的 ☆、勾选框就都点不动了。
  * 这里只用绘制阶段裁切，命中测试保持原样。
+ *
+ * 用 [drawWithCache] 而不是 [drawWithContent]：圆角路径只跟尺寸有关，
+ * 按尺寸算一次存下来就行。以前每个绘制帧都新建一个 [Path] 并重新 `createOutline`，
+ * 首页滚动、页面滑入动画时一屏幕十几二十行就是每帧十几次对象分配 + 路径构建。
  */
-fun Modifier.clipContentTo(shape: Shape): Modifier = this.drawWithContent {
-    clipPath(Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithContent)) }) {
-        this@drawWithContent.drawContent()
+fun Modifier.clipContentTo(shape: Shape): Modifier = this.drawWithCache {
+    // 尺寸变了这里会重算一次；绘制帧之间只复用
+    val outlinePath = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    onDrawWithContent {
+        clipPath(outlinePath) { this@onDrawWithContent.drawContent() }
     }
 }
 

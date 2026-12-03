@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -46,6 +47,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,7 +70,8 @@ import com.trackr.core.designsystem.resources.action_unfavorite
 import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.designsystem.component.TrackrPullToRefreshIndicator
 import com.trackr.core.designsystem.component.LocalSegmentedShape
-import com.trackr.core.designsystem.component.SegmentedGroup
+import com.trackr.core.designsystem.component.SegmentedGap
+import com.trackr.core.designsystem.component.segmentedShape
 import com.trackr.core.designsystem.component.TopBarIconButton
 import com.trackr.core.designsystem.component.clipContentTo
 import com.trackr.core.designsystem.component.TrackrPillButton
@@ -98,6 +101,15 @@ import com.trackr.ui.components.sort.LineSortToggle
 import com.trackr.ui.components.transitcode.TransitCodeChooserSheet
 import com.trackr.ui.icons.TrackrIcons
 import org.jetbrains.compose.resources.stringResource
+
+/**
+ * 列表里「一块内容」之间的间距（工具栏 / 线路组 / 提示卡片）。
+ *
+ * 线路组内部的行间距是 [SegmentedGap]（2dp），比块间距小得多，两者不能共用一个
+ * `LazyColumn` 的 `verticalArrangement`——线路行拆成独立 item 之后，间距只能由每个 item
+ * 自己带，见 [lineItems]。
+ */
+private val BlockGap = 8.dp
 
 /**
  * 站点详情（第 21 步，v3）：无状态，只读 [state]、只发 [StopDetailEvent]。三种样子：
@@ -171,7 +183,10 @@ fun StopDetailScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = contentPadding,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    // 块间距自己给（[BlockGap] 8dp / 行间距 [SegmentedGap] 2dp）：
+                    // 线路行必须拆成独立 item 才能只组合看得见的那几行，
+                    // 统一定间距会让每行之间都变成 8dp
+                    verticalArrangement = Arrangement.Top
                 ) {
                     // 一起等只多一张「最先到」的小卡片，下面的线路列表照常显示、照常能点进线路页
                     if (watch != null) watchHeader(watch, onEvent)
@@ -390,42 +405,58 @@ private fun LazyListScope.lineItems(state: StopDetailUiState, onEvent: (StopDeta
     val canFlip = state.stops.size > 1
     if (canFlip || state.rows.size > 1) {
         item(key = "toolbar", contentType = "toolbar") {
-            StopDetailToolbar(state = state, canFlip = canFlip, onEvent = onEvent)
+            Box(Modifier.padding(bottom = BlockGap)) {
+                StopDetailToolbar(state = state, canFlip = canFlip, onEvent = onEvent)
+            }
         }
     }
     if (state.rows.isEmpty()) {
         item(key = "empty", contentType = "empty") {
-            Text(
-                stringResource(StopRes.string.stop_no_lines),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp)
-            )
+            Box(Modifier.padding(bottom = BlockGap)) {
+                Text(
+                    stringResource(StopRes.string.stop_no_lines),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp)
+                )
+            }
         }
     } else {
-        // 同一站的所有线路是一组：整块白板切开的几段（首尾 16dp、中间 4dp、缝隙 2dp）
-        item(key = "line_rows", contentType = "line_rows") {
-            SegmentedGroup {
-                state.rows.forEach { row ->
-                    item {
-                        StopLineRow(
-                            row = row,
-                            selecting = state.selecting,
-                            checked = row.key in state.selectedLineKeys,
-                            onEvent = onEvent
-                        )
-                    }
+        /* 一条线一个 item。以前整组塞进一个 item：`SegmentedGroup` 内部是普通 `Column`，没有虚拟化，
+           于是这个站所有线路要在**同一帧**里全部组合出来——30 条线就是几十个节点、上百次中文文本测量，
+           正好落在「页面滑入 / 列表出现」那一帧，越大的站越卡。
+           圆角仍按组内位置算（首尾 16dp、中间 4dp），缝隙 2dp 由每行自己的 bottom padding 给，
+           观感和 `SegmentedGroup` 完全一致。 */
+        val rows = state.rows
+        itemsIndexed(
+            items = rows,
+            // 按下标做 key：上游站表偶尔有重复线路，用 row.key 有崩 LazyColumn 的风险
+            key = { index, _ -> "row_$index" },
+            contentType = { _, _ -> "line_row" }
+        ) { index, row ->
+            CompositionLocalProvider(LocalSegmentedShape provides segmentedShape(index, rows.size)) {
+                Box(Modifier.padding(bottom = if (index == rows.lastIndex) BlockGap else SegmentedGap)) {
+                    StopLineRow(
+                        row = row,
+                        selecting = state.selecting,
+                        checked = row.key in state.selectedLineKeys,
+                        onEvent = onEvent
+                    )
                 }
             }
         }
     }
     if (state.selecting) {
         item(key = "select_hint", contentType = "hint") {
-            Hint(stringResource(StopRes.string.stop_select_hint))
+            Box(Modifier.padding(bottom = BlockGap)) {
+                Hint(stringResource(StopRes.string.stop_select_hint))
+            }
         }
     } else {
         state.transferText?.let { text ->
-            item(key = "transfer", contentType = "hint") { Hint(text) }
+            item(key = "transfer", contentType = "hint") {
+                Box(Modifier.padding(bottom = BlockGap)) { Hint(text) }
+            }
         }
     }
 }
@@ -585,42 +616,48 @@ private fun StopLineRow(
 private fun LazyListScope.watchHeader(watch: WatchTogetherUi, onEvent: (StopDetailEvent) -> Unit) {
     if (watch.isOnBoard) {
         item(key = "watch_boarded", contentType = "watch_hero") {
-            HeroCard(
-                kicker = stringResource(StopRes.string.stop_boarded_kicker),
-                big = watch.boardedTitle,
-                unit = null,
-                detail = watch.boardedDetail
-            )
+            Box(Modifier.padding(bottom = BlockGap)) {
+                HeroCard(
+                    kicker = stringResource(StopRes.string.stop_boarded_kicker),
+                    big = watch.boardedTitle,
+                    unit = null,
+                    detail = watch.boardedDetail
+                )
+            }
         }
         return
     }
     val first = watch.lines.firstOrNull()
     if (first != null) {
         item(key = "watch_hero", contentType = "watch_hero") {
-            HeroCard(
-                kicker = stringResource(StopRes.string.stop_first_arrives, first.lineName),
-                big = first.arrival.value,
-                unit = first.arrival.unit,
-                detail = first.detail.ifBlank { first.arrival.detail }
-            )
+            Box(Modifier.padding(bottom = BlockGap)) {
+                HeroCard(
+                    kicker = stringResource(StopRes.string.stop_first_arrives, first.lineName),
+                    big = first.arrival.value,
+                    unit = first.arrival.unit,
+                    detail = first.detail.ifBlank { first.arrival.detail }
+                )
+            }
         }
     }
     item(key = "watch_add", contentType = "watch_add") {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onEvent(StopDetailEvent.AddLine) }
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(TrackrIcons.Plus, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(12.dp))
-            Text(
-                stringResource(StopRes.string.stop_add_line),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodyLarge
-            )
+        Box(Modifier.padding(bottom = BlockGap)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onEvent(StopDetailEvent.AddLine) }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(TrackrIcons.Plus, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    stringResource(StopRes.string.stop_add_line),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
         }
     }
 }
