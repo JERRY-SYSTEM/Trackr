@@ -1,0 +1,127 @@
+package com.trackr.core.network.remote.mygolbs
+
+import com.trackr.core.network.testing.MockReply
+import com.trackr.core.network.testing.mockHttpClient
+import io.ktor.http.decodeURLPart
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * 首页附近站卡片要和车来了一个样：**预计几分钟 + 还有几站 + 几个同名站台**。
+ *
+ * 掌上公交的 CMD=105 只给「2站」这种文字，分钟数在上游的 CMD=104
+ * （`routeOnStationRTimeInfoList` 同时给 `busToStationCount` 和 `busToStationTime`）。
+ * 这里守住「补上来了」「补不到不炸」「站台数从站表坐标算」三件事。
+ */
+class MygolbsNearbyEtaTest {
+
+    private val platformA = 24.48951052 to 118.10024144
+    private val platformB = 24.48942019 to 118.09872908
+
+    private fun cmd106(vararg names: String): String {
+        val items = names.withIndex().joinToString(",") { (i, name) ->
+            """{"name":"$name","lat":${platformA.first},"lon":${platformA.second},"dis":${80 + i * 50}}"""
+        }
+        return """{"status":"1","data":[$items]}"""
+    }
+
+    /** CMD=105：一条线，`neartext` 给「2站」，stationID 推出来的站序是 5 */
+    private fun cmd105(lineName: String = "1路"): String =
+        """{"status":"1","data":[{"lineName":"$lineName","upperOrDown":"1","from":"起点站","to":"终点站","neartext":"2站 [开往 终点站]","stationID":"4"}]}"""
+
+    private fun cmd103(station: String, coord: Pair<Double, Double>, bothDirectionsSame: Boolean): String {
+        val items = listOf("起点站", station, "终点站").withIndex().joinToString(",") { (i, name) ->
+            val (lat, lng) = if (name == station) coord else 24.48000000 to 118.09000000
+            """{"stationName":"$name","stationOrder":${i + 1},"station_lat":$lat,"station_lon":$lng}"""
+        }
+        return """{"status":"1","data":[$items]}"""
+    }
+
+    private fun cmd104(
+        count: Int = 2,
+        minutes: Double = 7.0,
+        hasReal: Int = 1
+    ): String =
+        """{"status":"1","hasReal":$hasReal,"routeOnStationRTimeInfoList":[
+            {"busNumber":"闽D09608D","busToStationCount":$count,"busToStationTime":$minutes}
+        ]}"""
+
+    private fun client(
+        lineName: String = "1路",
+        cmd104Reply: () -> String = { cmd104() },
+        twoPlatforms: Boolean = false
+    ) = MygolbsApiClient(
+        mockHttpClient { request ->
+            val form = request.body.split("&").mapNotNull { part ->
+                val at = part.indexOf('=')
+                if (at < 0) null else part.take(at) to part.substring(at + 1).decodeURLPart()
+            }.toMap()
+            when (val cmd = form["CMD"]) {
+                "106" -> MockReply(cmd106(STATION))
+                "105" -> MockReply(cmd105(lineName))
+                "103" -> {
+                    val direction = form["DIRECTION"].orEmpty()
+                    val coord = if (twoPlatforms && direction == "2") platformB else platformA
+                    MockReply(cmd103(STATION, coord, bothDirectionsSame = !twoPlatforms))
+                }
+                "104" -> MockReply(cmd104Reply())
+                else -> error("unexpected CMD=$cmd")
+            }
+        }
+    )
+
+    @Test
+    fun nearby_linesGetStopsAndMinutesFromCmd104() = runBlocking {
+        val stops = client().getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
+
+        val status = stops.single().lines.single()
+        val bus = status.approachingBuses.single()
+        // 站序 5、还有 2 站 → 车现在在第 3 站；7 分钟 → 420 秒
+        assertEquals(3, bus.order, "车辆位置要按「站序 - 还有几站」还原")
+        assertEquals(420, bus.etaSeconds, "分钟数要换成秒，和车来了同一口径")
+        assertEquals("2站", status.statusText, "原来的状态文字要留着，补不到时间时还能显示")
+    }
+
+    @Test
+    fun nearby_platformCountComesFromStationTable() = runBlocking {
+        val one = client(twoPlatforms = false).getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
+        assertEquals(1, one.single().platformCount, "两个方向坐标一样就是单站台")
+
+        val two = client(twoPlatforms = true).getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
+        assertEquals(2, two.single().platformCount, "上下行落在两个坐标点就是两个同名站台")
+    }
+
+    @Test
+    fun nearby_cmd104Unavailable_keepsStatusTextOnly() = runBlocking {
+        val stops = client(cmd104Reply = { """{"status":"0","msg":"error"}""" })
+            .getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
+
+        val status = stops.single().lines.single()
+        assertTrue(status.approachingBuses.isEmpty(), "补不到预测时不能编数据")
+        assertEquals("2站", status.statusText, "退回只显示「2站」")
+    }
+
+    @Test
+    fun nearby_noRealTimeLine_isNotQueried() = runBlocking {
+        // hasReal=0（未开通实时）：不查 CMD=104，也不该出现车辆
+        val stops = client(cmd104Reply = { cmd104(hasReal = 0) })
+            .getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
+
+        assertTrue(stops.single().lines.single().approachingBuses.isEmpty())
+    }
+
+    @Test
+    fun stopDetail_alsoGetsEta_soBothPagesLookTheSame() = runBlocking {
+        // 站点详情页走 getStopPlatforms，和首页同一套补时间逻辑
+        val platforms = client().getStopPlatforms("厦门市", STATION)
+
+        val bus = platforms.single().lines.single().approachingBuses.single()
+        assertEquals(420, bus.etaSeconds, "站点页也要有预计到达时间")
+    }
+
+    private companion object {
+        const val STATION = "测试站"
+    }
+}

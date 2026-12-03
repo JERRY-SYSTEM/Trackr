@@ -46,6 +46,7 @@ import kotlinx.io.IOException
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.concurrent.Volatile
+import kotlin.math.roundToInt
 import kotlin.time.Clock
 
 /**
@@ -111,6 +112,26 @@ class MygolbsApiClient(
 
         /** 探测站台坐标时最多看几条线的上下行（每条线两次 CMD=103，都是线路详情共用的 12 小时缓存） */
         const val PLATFORM_PROBE_LINES = 4
+
+        /**
+         * 首页附近站探站台数时只采样几条线。
+         * 结果进 12 小时站表缓存，探过一次之后不再发请求；采样多了首屏会明显变慢。
+         */
+        const val NEARBY_PLATFORM_PROBE_LINES = 2
+
+        /** 附近站到站预测 CMD=104 的短缓存：首页 5 秒一轮轮询，不能每轮都按线重打 */
+        const val STOP_ETA_TTL_MS = 30_000L
+
+        /** 一轮附近站刷新最多补查多少条线的到站预测（按「站近、车近」优先） */
+        const val STOP_ETA_BUDGET = 40
+
+        /** 附近站 CMD=104 并发上限 */
+        const val MAX_CONCURRENT_STOP_ETAS = 4
+
+        /** [busAwayRank] 里看不出远近的状态文字 */
+        private const val BUS_RANK_UNKNOWN = 99
+
+        private val STOPS_AWAY_TEXT = Regex("""(\d+)\s*站""")
 
         /** 掌上公交的方向码：1 = 上行，2 = 下行 */
         private val UP_DOWN_CODES = listOf("1", "2")
@@ -209,6 +230,14 @@ class MygolbsApiClient(
         clock = clock
     )
     private val stopLinesSemaphore = Semaphore(MAX_CONCURRENT_STOP_LINES)
+
+    /** 附近站到站预测短缓存（CMD=104）：key = 城市|线路|方向|站序 */
+    private val stopEtaCache = SingleFlightCache<String, List<LiveBus>>(
+        ttlMillis = STOP_ETA_TTL_MS,
+        maxEntries = 256,
+        clock = clock
+    )
+    private val stopEtaSemaphore = Semaphore(MAX_CONCURRENT_STOP_ETAS)
 
     /** 站点详情核对站序时补查 CMD=103 的并发上限 */
     private val routeStaticSemaphore = Semaphore(MAX_CONCURRENT_STOP_LINES)
@@ -525,9 +554,8 @@ class MygolbsApiClient(
         val platforms = discoverPlatformCoords(normalizedCity, cleanStation, base)
         if (platforms.size < 2) {
             val coord = platforms.firstOrNull()
-            return@withContext listOf(
-                if (coord == null) base else base.copy(wgsLat = coord.lat, wgsLng = coord.lng)
-            )
+            val single = if (coord == null) base else base.copy(wgsLat = coord.lat, wgsLng = coord.lng)
+            return@withContext enrichStopEtasSafely(normalizedCity, listOf(single))
         }
 
         val perPlatform = platforms.mapIndexedNotNull { index, coord ->
@@ -559,9 +587,21 @@ class MygolbsApiClient(
 
         // 拆完只剩一个站台（另一个查失败 / 线路全被剔掉）：退回单站台，别让「换向」点了没变化
         if (perPlatform.size < 2) {
-            return@withContext listOf(base.copy(platformCount = 1))
+            return@withContext enrichStopEtasSafely(normalizedCity, listOf(base.copy(platformCount = 1)))
         }
-        perPlatform
+        enrichStopEtasSafely(normalizedCity, perPlatform)
+    }
+
+    /** 补到站预测失败不影响主数据：站点页照样要能把线路列出来 */
+    private suspend fun enrichStopEtasSafely(
+        normalizedCity: String,
+        stops: List<NearbyStop>
+    ): List<NearbyStop> = try {
+        enrichStopEtas(normalizedCity, stops)
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Exception) {
+        stops
     }
 
     /**
@@ -571,12 +611,13 @@ class MygolbsApiClient(
     private suspend fun discoverPlatformCoords(
         normalizedCity: String,
         cleanStation: String,
-        base: NearbyStop
+        base: NearbyStop,
+        probeLines: Int = PLATFORM_PROBE_LINES
     ): List<PlatformCoord> {
         val refs = base.lines
             .mapNotNull { MygolbsIds.parseLineId(it.line.lineId) }
             .distinctBy { it.lineName }
-            .take(PLATFORM_PROBE_LINES)
+            .take(probeLines)
         if (refs.isEmpty()) return emptyList()
 
         val coords = ArrayList<PlatformCoord>(refs.size * 2)
@@ -996,7 +1037,7 @@ class MygolbsApiClient(
             }
 
             // 并发调用 CMD=105 补齐停靠线路与实时在途数据（20 秒短缓存 + 并发上限）
-            coroutineScope {
+            val stops = coroutineScope {
                 rawStationList.map { (name, lat, lng) ->
                     async {
                         val stop = getStopLinesForNearby(normalizedCity, name, lat, lng)
@@ -1004,13 +1045,160 @@ class MygolbsApiClient(
                             wgsLat = if (lat > 0.0) lat else stop.wgsLat,
                             wgsLng = if (lng > 0.0) lng else stop.wgsLng,
                             distanceMeters = distMap[name] ?: stop.distanceMeters,
-                            source = DataSourceType.MYGOLBS
+                            source = DataSourceType.MYGOLBS,
+                            // 首页卡片要写「2 个同名站台」，和车来了对齐
+                            platformCount = nearbyPlatformCount(normalizedCity, name, stop)
                         )
                     }
                 }.awaitAll()
             }
+
+            // CMD=105 只给「2站」这种文字，预计几分钟要按线补查 CMD=104，见 enrichStopEtas。
+            // 补时间失败绝不能把整页附近站拖没：失败就原样返回只有状态文字的那份。
+            enrichStopEtasSafely(normalizedCity, stops)
         } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    /**
+     * 站点页 / 附近站卡片上的「预计几分钟 + 还有几站」。
+     *
+     * CMD=105 的 `neartext` 只有「2站」，分钟数在上游的 CMD=104 里（`routeOnStationRTimeInfoList`
+     * 同时给 `busToStationCount` 和 `busToStationTime`）。CMD=104 是**按线**查的，一个站几十条线、
+     * 首页还 5 秒轮询一轮，所以这里限三件事：短缓存、并发上限、每轮预算。
+     * 超出预算的线保持原样（只显示「2站」），不会因为补不到时间就空着。
+     */
+    private suspend fun enrichStopEtas(
+        normalizedCity: String,
+        stops: List<NearbyStop>
+    ): List<NearbyStop> {
+        if (stops.isEmpty()) return stops
+
+        // 候选按「站近优先、站内车近优先」排队，预算不够时先保证用户一眼看到的那几条
+        val candidates = ArrayList<Triple<Int, Int, Int>>(stops.size * 4)
+        stops.forEachIndexed { stopIndex, stop ->
+            stop.lines.forEachIndexed { lineIndex, status ->
+                if (status.line.lineId.isBlank() || status.targetOrder <= 0) return@forEachIndexed
+                if (status.statusText.startsWith("未开通实时")) return@forEachIndexed
+                candidates.add(Triple(stopIndex, lineIndex, busAwayRank(status.statusText)))
+            }
+        }
+        if (candidates.isEmpty()) return stops
+
+        // 每个站先分到同样多的名额（站内按车近的排前面），预算还有富余再给其他站补。
+        // 按「站序号」一口气排的话，第一个站有 25 条线就会把预算吃光，后面的站一条都补不到。
+        val perStopQuota = maxOf(1, STOP_ETA_BUDGET / stops.size)
+        val picked = candidates
+            .groupBy { it.first }
+            .values
+            .flatMap { group -> group.sortedBy { it.third }.take(perStopQuota) }
+            .take(STOP_ETA_BUDGET)
+        val fetched = coroutineScope {
+            picked.map { (stopIndex, lineIndex, _) ->
+                async { (stopIndex to lineIndex) to stopEtas(normalizedCity, stops[stopIndex].lines[lineIndex]) }
+            }.awaitAll()
+        }.toMap()
+
+        if (fetched.isEmpty()) return stops
+        return stops.mapIndexed { stopIndex, stop ->
+            var changed = false
+            val lines = stop.lines.mapIndexed { lineIndex, status ->
+                val buses = fetched[stopIndex to lineIndex]
+                if (buses.isNullOrEmpty()) {
+                    status
+                } else {
+                    changed = true
+                    status.copy(approachingBuses = buses)
+                }
+            }
+            if (changed) stop.copy(lines = lines) else stop
+        }
+    }
+
+    /** 「2站」/「即将到站」/「已到站」换成先后次序（越小越近），只用来决定补查的优先顺序 */
+    private fun busAwayRank(statusText: String): Int {
+        val text = statusText.trim()
+        if (text.isEmpty()) return BUS_RANK_UNKNOWN
+        if (text.startsWith("已到站") || text.startsWith("即将")) return 0
+        return STOPS_AWAY_TEXT.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: BUS_RANK_UNKNOWN
+    }
+
+    /** 一条线在这个站的到站预测（CMD=104），带 30 秒短缓存 */
+    private suspend fun stopEtas(
+        normalizedCity: String,
+        status: NearbyStopLineStatus
+    ): List<LiveBus> {
+        val ref = MygolbsIds.parseLineId(status.line.lineId) ?: return emptyList()
+        val key = "$normalizedCity|${ref.lineName}|${ref.direction}|${status.targetOrder}"
+        return try {
+            stopEtaCache.get(key) {
+                stopEtaSemaphore.withPermit { fetchStopEtas(ref, normalizedCity, status.targetOrder) }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /**
+     * CMD=104 里「到本站的预测」：每条在途车一行，`busToStationCount` 还有几站、`busToStationTime` 还有几分钟。
+     * 用「站序 - 还有几站」还原车辆当前位置，交给 [com.trackr.core.domain.arrival.ArrivalText] 统一算文字。
+     */
+    private suspend fun fetchStopEtas(
+        ref: MygolbsIds.LineRef,
+        cityName: String,
+        targetOrder: Int
+    ): List<LiveBus> {
+        val json = callApi(
+            mapOf(
+                "CMD" to "104",
+                "CITYNAME" to cityName,
+                "CITYCODE" to ref.cityCode,
+                "LINENAME" to ref.lineName,
+                "DIRECTION" to ref.direction,
+                "STATIONORDER" to targetOrder.toString(),
+                "CITYKEY" to ""
+            )
+        )
+        if (json.optInt("hasReal", 1) == 0) return emptyList()
+        val arr = json.optJSONArray("routeOnStationRTimeInfoList") ?: return emptyList()
+        val buses = ArrayList<LiveBus>(arr.length())
+        for (i in 0 until arr.length()) {
+            val e = arr.optJSONObject(i) ?: continue
+            val stopsAway = e.optInt("busToStationCount", -1)
+            if (stopsAway < 0) continue
+            val minutes = e.optDouble("busToStationTime", -1.0)
+            val etaSeconds = if (minutes > 0.0) (minutes * 60).roundToInt() else -1
+            val busNumber = e.optString("busNumber")
+            buses.add(
+                LiveBus(
+                    busId = busNumber.ifBlank { "${ref.lineName}_$i" },
+                    plateOrFleetNo = busNumber,
+                    order = (targetOrder - stopsAway).coerceAtLeast(1),
+                    isArrived = stopsAway == 0 && etaSeconds <= 0,
+                    etaSeconds = etaSeconds
+                )
+            )
+        }
+        return buses
+    }
+
+    /** 附近站的同名站台数；探不出来按 1（首页就不写「N 个同名站台」） */
+    private suspend fun nearbyPlatformCount(
+        normalizedCity: String,
+        stationName: String,
+        stop: NearbyStop
+    ): Int {
+        if (stop.lines.isEmpty()) return 1
+        return try {
+            discoverPlatformCoords(normalizedCity, stationName, stop, NEARBY_PLATFORM_PROBE_LINES)
+                .size.coerceAtLeast(1)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            1
         }
     }
 
