@@ -57,6 +57,14 @@ class SingleFlightCache<K : Any, V : Any>(
     }
 
     /**
+     * 直接写入一条缓存（比如把刚拿到的结果另存一份长期副本）
+     */
+    fun put(key: K, value: V) {
+        if (ttlMillis <= 0) return
+        synchronized(lock) { putLocked(key, Entry(value, clock.elapsedMillis())) }
+    }
+
+    /**
      * 清空缓存（不影响正在进行的请求）
      */
     fun clear() {

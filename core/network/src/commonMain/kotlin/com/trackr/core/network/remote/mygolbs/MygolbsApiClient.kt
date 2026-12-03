@@ -35,11 +35,15 @@ import io.ktor.http.formUrlEncode
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -114,6 +118,9 @@ class MygolbsApiClient(
         /** 探测站台坐标时最多看几条线的上下行（每条线两次 CMD=103，都是线路详情共用的 12 小时缓存） */
         const val PLATFORM_PROBE_LINES = 4
 
+        /** 采样到这个条数就认为探测结果可用，站点页不再重探（首页只采 2 条） */
+        const val PLATFORM_PROBE_MIN_LINES = 2
+
         /**
          * 首页附近站探站台数时只采样几条线。
          * 结果进 12 小时站表缓存，探过一次之后不再发请求；采样多了首屏会明显变慢。
@@ -121,13 +128,31 @@ class MygolbsApiClient(
         const val NEARBY_PLATFORM_PROBE_LINES = 2
 
         /** 附近站到站预测 CMD=104 的短缓存：首页 5 秒一轮轮询，不能每轮都按线重打 */
-        const val STOP_ETA_TTL_MS = 30_000L
+        const val STOP_ETA_TTL_MS = 45_000L
 
-        /** 一轮附近站刷新最多补查多少条线的到站预测（按「站近、车近」优先） */
+        /**
+         * 一轮附近站刷新**先等**多少条线的到站预测（按「站近、车近」优先，各站轮流取）。
+         * 首屏不能等上百个请求，剩下的交给 [warmStopEtas] 在后台补，下一轮轮询就能命中缓存。
+         */
         const val STOP_ETA_BUDGET = 40
 
-        /** 附近站 CMD=104 并发上限 */
-        const val MAX_CONCURRENT_STOP_ETAS = 4
+        /** 后台预热时最多补多少条线（含已经等过的那批）；超出预算的线继续显示状态文字 */
+        const val STOP_ETA_WARM_BUDGET = 180
+
+        /** 站点详情页只有一个站，线路有限，一次全补齐，用户点进来就能看到分钟数 */
+        const val STOP_DETAIL_ETA_BUDGET = 60
+
+        /** 附近站 / 站点页 CMD=104 并发上限 */
+        const val MAX_CONCURRENT_STOP_ETAS = 6
+
+        /** 上一份到站预测的保留时长：比 [STOP_ETA_TTL_MS] 长，用来兜住「这一轮没补到」的线 */
+        const val STOP_ETA_LAST_TTL_MS = 3 * 60_000L
+
+        /**
+         * 站台坐标探测结果缓存时长。站台位置基本不动，首页和站点页共用同一份：
+         * 首页探过之后，点进详情页就不用再按线查站表（实测一次要 6~8 个 CMD=103）。
+         */
+        const val PLATFORM_COORDS_TTL_MS = 30 * 60_000L
 
         /** [busAwayRank] 里看不出远近的状态文字 */
         private const val BUS_RANK_UNKNOWN = 99
@@ -240,8 +265,37 @@ class MygolbsApiClient(
     )
     private val stopEtaSemaphore = Semaphore(MAX_CONCURRENT_STOP_ETAS)
 
+    /**
+     * 上一份能用的到站预测（key 同上，TTL 更长）。
+     *
+     * [stopEtaCache] 只有 45 秒：过期那一轮里，没排进「先等」名额的线会退回状态文字，
+     * 界面就在「10 分钟」和「6站」之间来回跳。这里留一份 3 分钟的副本，
+     * 这一轮没补到的线继续显示上次的分钟数；真拿到「没有车」时才清掉，不会把开走的车一直挂着。
+     */
+    private val lastEtaCache = SingleFlightCache<String, List<LiveBus>>(
+        ttlMillis = STOP_ETA_LAST_TTL_MS,
+        maxEntries = 512,
+        clock = clock
+    )
+
     /** 站点详情核对站序时补查 CMD=103 的并发上限 */
     private val routeStaticSemaphore = Semaphore(MAX_CONCURRENT_STOP_LINES)
+
+    /**
+     * 站台坐标探测结果：key = 城市|站名。
+     * 首页算「N 个同名站台」和站点页拆站台用的是同一份结果，探过一次两边都不用再查站表。
+     */
+    private val platformCoordsCache = SingleFlightCache<String, PlatformProbe>(
+        ttlMillis = PLATFORM_COORDS_TTL_MS,
+        maxEntries = 128,
+        clock = clock
+    )
+
+    /** 后台预热到站预测用的作用域：不跟着某一次刷新取消，请求本身仍受 [stopEtaSemaphore] 限流 */
+    private val warmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var warmJob: Job? = null
 
     /** CMD=114 / CMD=110 失败时共用的 CMD=102 降级结果 */
     private val searchFallbackCache = SingleFlightCache<String, JSONObject>(
@@ -539,6 +593,9 @@ class MygolbsApiClient(
      * 以前按 `upperOrDown` 分组把它拆成 3+1，是错的。
      */
     suspend fun getStopPlatforms(cityName: String, stationName: String): List<NearbyStop> = withContext(Dispatchers.IO) {
+        // 用户点进来了：先让出后台预热，详情页要立刻拿到数据（预热是首页的事，可以等下一轮）
+        warmJob?.cancel()
+        warmJob = null
         val normalizedCity = normalizeCityName(cityName)
         val cleanStation = stationName.trim()
         if (cleanStation.isBlank()) return@withContext emptyList()
@@ -556,7 +613,7 @@ class MygolbsApiClient(
         if (platforms.size < 2) {
             val coord = platforms.firstOrNull()
             val single = if (coord == null) base else base.copy(wgsLat = coord.lat, wgsLng = coord.lng)
-            return@withContext enrichStopEtasSafely(normalizedCity, listOf(single))
+            return@withContext enrichStopEtasSafely(normalizedCity, listOf(single), budget = STOP_DETAIL_ETA_BUDGET)
         }
 
         val perPlatform = platforms.mapIndexedNotNull { index, coord ->
@@ -588,17 +645,23 @@ class MygolbsApiClient(
 
         // 拆完只剩一个站台（另一个查失败 / 线路全被剔掉）：退回单站台，别让「换向」点了没变化
         if (perPlatform.size < 2) {
-            return@withContext enrichStopEtasSafely(normalizedCity, listOf(base.copy(platformCount = 1)))
+            return@withContext enrichStopEtasSafely(
+                normalizedCity,
+                listOf(base.copy(platformCount = 1)),
+                budget = STOP_DETAIL_ETA_BUDGET
+            )
         }
-        enrichStopEtasSafely(normalizedCity, perPlatform)
+        enrichStopEtasSafely(normalizedCity, perPlatform, budget = STOP_DETAIL_ETA_BUDGET * perPlatform.size)
     }
 
     /** 补到站预测失败不影响主数据：站点页照样要能把线路列出来 */
     private suspend fun enrichStopEtasSafely(
         normalizedCity: String,
-        stops: List<NearbyStop>
+        stops: List<NearbyStop>,
+        budget: Int = STOP_ETA_BUDGET,
+        warmRest: Boolean = false
     ): List<NearbyStop> = try {
-        enrichStopEtas(normalizedCity, stops)
+        enrichStopEtas(normalizedCity, stops, budget, warmRest)
     } catch (ce: CancellationException) {
         throw ce
     } catch (_: Exception) {
@@ -608,6 +671,9 @@ class MygolbsApiClient(
     /**
      * 探出这个站名下的物理站台坐标：拿前几条线的上下行去 CMD=103 站表里找同名站的坐标，再按距离聚类。
      * 站表走 [routeStaticCache]（12 小时，和线路详情共用），正常情况不会再打网络。
+     *
+     * 结果进 [platformCoordsCache]：首页算「N 个同名站台」和站点页拆站台共用同一份。
+     * 首页只采样 2 条线，站点页要 4 条；缓存里采样数不够时补探一次（补的只是新增那几条线的站表）。
      */
     private suspend fun discoverPlatformCoords(
         normalizedCity: String,
@@ -615,20 +681,33 @@ class MygolbsApiClient(
         base: NearbyStop,
         probeLines: Int = PLATFORM_PROBE_LINES
     ): List<PlatformCoord> {
+        val key = "$normalizedCity|$cleanStation"
+        platformCoordsCache.getCached(key)?.let { cached ->
+            // 采样到 2 条线（或更多）就够用了：一条线的上下行本来就会给出对向两个站台，
+            // 站点页不必为了「4 条」再把首页已经探过的结果重探一遍——那正是点进来卡一下的来源
+            if (cached.probeLines >= minOf(probeLines, PLATFORM_PROBE_MIN_LINES)) return cached.coords
+        }
         val refs = base.lines
             .mapNotNull { MygolbsIds.parseLineId(it.line.lineId) }
             .distinctBy { it.lineName }
             .take(probeLines)
-        if (refs.isEmpty()) return emptyList()
+        if (refs.isEmpty()) return platformCoordsCache.getCached(key)?.coords.orEmpty()
 
-        val coords = ArrayList<PlatformCoord>(refs.size * 2)
-        for (ref in refs) {
-            for (direction in UP_DOWN_CODES) {
-                stationCoordOf(normalizedCity, ref, direction, cleanStation)?.let(coords::add)
+        return platformCoordsCache.get(key) {
+            // 各线各方向并行查站表：串行时一个站要 6~8 次往返，点进详情页会明显卡一下
+            val coords = coroutineScope {
+                refs.flatMap { ref ->
+                    UP_DOWN_CODES.map { direction ->
+                        async { stationCoordOf(normalizedCity, ref, direction, cleanStation) }
+                    }
+                }.awaitAll().filterNotNull()
             }
-        }
-        return clusterPlatformCoords(coords)
+            PlatformProbe(probeLines, clusterPlatformCoords(coords))
+        }.coords
     }
+
+    /** 站台坐标探测结果；[probeLines] 是这次采样了几条线，采样更多的结果更可信 */
+    private data class PlatformProbe(val probeLines: Int, val coords: List<PlatformCoord>)
 
     /** 这条线这个方向的站表里，[cleanStation] 那一站的坐标 */
     private suspend fun stationCoordOf(
@@ -1056,7 +1135,7 @@ class MygolbsApiClient(
 
             // CMD=105 只给「2站」这种文字，预计几分钟要按线补查 CMD=104，见 enrichStopEtas。
             // 补时间失败绝不能把整页附近站拖没：失败就原样返回只有状态文字的那份。
-            enrichStopEtasSafely(normalizedCity, stops)
+            enrichStopEtasSafely(normalizedCity, stops, budget = STOP_ETA_BUDGET, warmRest = true)
         } catch (_: Exception) {
             emptyList()
         }
@@ -1068,11 +1147,16 @@ class MygolbsApiClient(
      * CMD=105 的 `neartext` 只有「2站」，分钟数在上游的 CMD=104 里（`routeOnStationRTimeInfoList`
      * 同时给 `busToStationCount` 和 `busToStationTime`）。CMD=104 是**按线**查的，一个站几十条线、
      * 首页还 5 秒轮询一轮，所以这里限三件事：短缓存、并发上限、每轮预算。
-     * 超出预算的线保持原样（只显示「2站」），不会因为补不到时间就空着。
+     *
+     * @param budget 这一轮**先等**多少条线（等不到就只显示状态文字，绝不编数据）
+     * @param warmRest 剩下的线要不要在后台补进缓存。首页开着：首屏不能被上百个请求拖住，
+     *   但下一轮轮询（5 秒后）要能看到分钟数，所以把其余线路放到后台预热。
      */
     private suspend fun enrichStopEtas(
         normalizedCity: String,
-        stops: List<NearbyStop>
+        stops: List<NearbyStop>,
+        budget: Int = STOP_ETA_BUDGET,
+        warmRest: Boolean = false
     ): List<NearbyStop> {
         if (stops.isEmpty()) return stops
 
@@ -1087,26 +1171,21 @@ class MygolbsApiClient(
         }
         if (candidates.isEmpty()) return stops
 
-        // 每个站先分到同样多的名额（站内按车近的排前面），预算还有富余再给其他站补。
-        // 按「站序号」一口气排的话，第一个站有 25 条线就会把预算吃光，后面的站一条都补不到。
-        val perStopQuota = maxOf(1, STOP_ETA_BUDGET / stops.size)
-        val picked = candidates
-            .groupBy { it.first }
-            .values
-            .flatMap { group -> group.sortedBy { it.third }.take(perStopQuota) }
-            .take(STOP_ETA_BUDGET)
-        val fetched = coroutineScope {
-            picked.map { (stopIndex, lineIndex, _) ->
-                async { (stopIndex to lineIndex) to stopEtas(normalizedCity, stops[stopIndex].lines[lineIndex]) }
-            }.awaitAll()
-        }.toMap()
+        val picked = pickEtasFairly(candidates, stops.size, budget)
+        val fetched = fetchEtas(normalizedCity, stops, picked)
 
-        if (fetched.isEmpty()) return stops
+        if (warmRest && picked.size < candidates.size) {
+            val pickedKeys = picked.mapTo(HashSet()) { it.first to it.second }
+            warmStopEtas(normalizedCity, stops, candidates.filterNot { (s, l, _) -> (s to l) in pickedKeys })
+        }
+
         return stops.mapIndexed { stopIndex, stop ->
             var changed = false
             val lines = stop.lines.mapIndexed { lineIndex, status ->
-                val buses = fetched[stopIndex to lineIndex]
-                if (buses.isNullOrEmpty()) {
+                val entry = fetched[stopIndex to lineIndex]
+                // entry == null：这一轮没排到名额，用上一次的分钟数兜着，别让界面在「10 分钟」和「6站」之间跳
+                val buses = entry ?: lastEtasOf(normalizedCity, status)
+                if (buses.isEmpty()) {
                     status
                 } else {
                     changed = true
@@ -1114,6 +1193,68 @@ class MygolbsApiClient(
                 }
             }
             if (changed) stop.copy(lines = lines) else stop
+        }
+    }
+
+    /**
+     * 各站轮流取一条，直到用完预算。
+     *
+     * 一口气按站序排会让第一个站（可能 25 条线）把预算吃光，后面几个站一条都补不到——
+     * 用户看到的就是「前几条有分钟数，后面全是 6站 7站」。
+     */
+    private fun pickEtasFairly(
+        candidates: List<Triple<Int, Int, Int>>,
+        stopCount: Int,
+        budget: Int
+    ): List<Triple<Int, Int, Int>> {
+        if (budget <= 0) return emptyList()
+        val groups = (0 until stopCount).map { index ->
+            candidates.filter { it.first == index }.sortedBy { it.third }
+        }
+        val picked = ArrayList<Triple<Int, Int, Int>>(budget)
+        var round = 0
+        while (picked.size < budget && groups.any { it.size > round }) {
+            for (group in groups) {
+                if (picked.size >= budget) break
+                group.getOrNull(round)?.let(picked::add)
+            }
+            round++
+        }
+        return picked
+    }
+
+    /** 并发补一批线的到站预测；失败的线不在结果里（调用方保留状态文字） */
+    private suspend fun fetchEtas(
+        normalizedCity: String,
+        stops: List<NearbyStop>,
+        picked: List<Triple<Int, Int, Int>>
+    ): Map<Pair<Int, Int>, List<LiveBus>> {
+        if (picked.isEmpty()) return emptyMap()
+        return coroutineScope {
+            picked.map { (stopIndex, lineIndex, _) ->
+                async { (stopIndex to lineIndex) to stopEtas(normalizedCity, stops[stopIndex].lines[lineIndex]) }
+            }.awaitAll()
+        }.toMap()
+    }
+
+    /**
+     * 后台把这一轮没等到的线补进 [stopEtaCache]。不阻塞首页首屏，下一轮轮询直接命中缓存。
+     * 同一时间只跑一个预热任务，避免每 5 秒叠一层。
+     */
+    private fun warmStopEtas(
+        normalizedCity: String,
+        stops: List<NearbyStop>,
+        rest: List<Triple<Int, Int, Int>>
+    ) {
+        if (rest.isEmpty() || warmJob?.isActive == true) return
+        val limited = rest.take((STOP_ETA_WARM_BUDGET - STOP_ETA_BUDGET).coerceAtLeast(0))
+        if (limited.isEmpty()) return
+        warmJob = warmScope.launch {
+            coroutineScope {
+                limited.forEach { (stopIndex, lineIndex, _) ->
+                    launch { stopEtas(normalizedCity, stops[stopIndex].lines[lineIndex]) }
+                }
+            }
         }
     }
 
@@ -1125,22 +1266,35 @@ class MygolbsApiClient(
         return STOPS_AWAY_TEXT.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: BUS_RANK_UNKNOWN
     }
 
-    /** 一条线在这个站的到站预测（CMD=104），带 30 秒短缓存 */
+    /** 一条线在这个站的到站预测（CMD=104），带 45 秒短缓存 */
     private suspend fun stopEtas(
         normalizedCity: String,
         status: NearbyStopLineStatus
     ): List<LiveBus> {
         val ref = MygolbsIds.parseLineId(status.line.lineId) ?: return emptyList()
-        val key = "$normalizedCity|${ref.lineName}|${ref.direction}|${status.targetOrder}"
-        return try {
+        val key = etaKey(normalizedCity, ref, status.targetOrder)
+        val buses = try {
             stopEtaCache.get(key) {
                 stopEtaSemaphore.withPermit { fetchStopEtas(ref, normalizedCity, status.targetOrder) }
             }
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {
-            emptyList()
+            // 请求失败不是「没有车」：沿用上一次的结果，别把分钟数抹掉
+            return lastEtaCache.getCached(key).orEmpty()
         }
+        // 留一份长期副本给「这一轮没排到名额」的线用；真没车了要清掉，不能一直挂着上一班
+        if (buses.isEmpty()) lastEtaCache.invalidate(key) else lastEtaCache.put(key, buses)
+        return buses
+    }
+
+    private fun etaKey(normalizedCity: String, ref: MygolbsIds.LineRef, targetOrder: Int): String =
+        "$normalizedCity|${ref.lineName}|${ref.direction}|$targetOrder"
+
+    /** 这一轮没补到时的兜底：上次拿到的分钟数（10 分钟内有效），没有就空 */
+    private fun lastEtasOf(normalizedCity: String, status: NearbyStopLineStatus): List<LiveBus> {
+        val ref = MygolbsIds.parseLineId(status.line.lineId) ?: return emptyList()
+        return lastEtaCache.getCached(etaKey(normalizedCity, ref, status.targetOrder)).orEmpty()
     }
 
     /**
@@ -1359,7 +1513,8 @@ class MygolbsApiClient(
             val e = onStationArr.getJSONObject(i)
             val bNum = e.optString("busNumber")
             if (bNum.isNotBlank()) {
-                etaMap[bNum] = e.optDouble("busToStationTime", 0.0)
+                // 缺字段给 -1，不能给 0：0 在上游表示「小于 1 分钟」，会被当成即将进站
+                etaMap[bNum] = e.optDouble("busToStationTime", -1.0)
                 // 上游偶尔给 0；0 米没有展示价值，按缺省处理
                 e.optInt("busToStationDistance", -1).takeIf { it > 0 }?.let { distanceMap[bNum] = it }
             }
@@ -1396,6 +1551,10 @@ class MygolbsApiClient(
 
             val etaMin = etaMap[busNumber]
             val etaSeconds = when {
+                // busToStationTime = 0 是「小于 1 分钟」（busToStationTimeTips = "小于1分钟"），
+                // 不是没有预测：线路页以前因此显示「下一站 · 暂无到站时间」，
+                // 而同一辆车在首页是「到站了」，两个页面说法不一致。
+                etaMin == 0.0 -> ArrivalRules.IMMINENT_ETA_RANGE.last
                 etaMin != null && etaMin >= 1.0 -> (etaMin * 60).toInt()
                 etaMin != null && etaMin > 0.0 -> 60
                 else -> -1

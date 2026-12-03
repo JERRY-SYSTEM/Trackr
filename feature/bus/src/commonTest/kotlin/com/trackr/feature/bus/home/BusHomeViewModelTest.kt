@@ -681,6 +681,57 @@ class BusHomeViewModelTest {
         viewModel.setPollingActive(false)
     }
 
+    /**
+     * 从别的页面回到首页时，这一轮轮询可能刚好赶上上游超时 / 定位还没回来，返回空列表。
+     * 以前空列表会直接盖掉已有附近站，页面变成「附近 1 公里内没找到公交站」，
+     * 得手点「重新定位」或者等下一轮才恢复。
+     */
+    @Test
+    fun testPoll_emptyResult_keepsExistingNearbyStops() = runTest(main.dispatcher) {
+        val clock = FakeClock()
+        fakeRepository.nearbyStopsResult = Result.success(listOf(NearbyStop(stopId = "stop_a", name = "站点A")))
+        val viewModel = createViewModel(enableAutoPolling = true, elapsedRealtimeMillis = clock::elapsedMillis)
+        testScheduler.runCurrent()
+        assertEquals(1, viewModel.uiState.value.nearbyStops.size)
+
+        fakeRepository.nearbyStopsResult = Result.success(emptyList())
+        testScheduler.advanceTimeBy(BusHomeViewModel.POLLING_INTERVAL_MS + 1)
+        testScheduler.runCurrent()
+
+        assertEquals(1, viewModel.uiState.value.nearbyStops.size, "空结果不能把已有附近站清掉")
+        viewModel.setPollingActive(false)
+    }
+
+    /** 回到首页时附近是空的：直接重新定位，不让用户干等下一轮轮询 */
+    @Test
+    fun testRefreshNearbyIfEmpty_relocatesWhenListEmpty() = runTest(main.dispatcher) {
+        val viewModel = createViewModel()
+        testScheduler.runCurrent()
+        assertTrue(viewModel.uiState.value.nearbyStops.isEmpty())
+        val callsBefore = fakeRepository.nearbyStopsCalls.size
+
+        fakeRepository.nearbyStopsResult = Result.success(listOf(NearbyStop(stopId = "stop_a", name = "站点A")))
+        viewModel.refreshNearbyIfEmpty()
+        testScheduler.runCurrent()
+
+        assertTrue(fakeRepository.nearbyStopsCalls.size > callsBefore, "空的时候回到首页要自动重新定位")
+        assertEquals(1, viewModel.uiState.value.nearbyStops.size)
+    }
+
+    /** 附近已经有站时不要白定位一次 */
+    @Test
+    fun testRefreshNearbyIfEmpty_doesNothingWhenStopsPresent() = runTest(main.dispatcher) {
+        fakeRepository.nearbyStopsResult = Result.success(listOf(NearbyStop(stopId = "stop_a", name = "站点A")))
+        val viewModel = createViewModel()
+        testScheduler.runCurrent()
+        val callsBefore = fakeRepository.nearbyStopsCalls.size
+
+        viewModel.refreshNearbyIfEmpty()
+        testScheduler.runCurrent()
+
+        assertEquals(callsBefore, fakeRepository.nearbyStopsCalls.size)
+    }
+
     @Test
     fun testRefresh_whenNoUsableFix_showsLocationErrorAndKeepsPosition() = runTest(main.dispatcher) {
         // 原 testRefresh_whenCachedLocationOlderThanTenMinutes_isRejected 的 VM 部分：

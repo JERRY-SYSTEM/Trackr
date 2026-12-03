@@ -112,10 +112,14 @@ class BusHomeViewModel(
                 limit = NEARBY_STOPS_LIMIT
             )
             val favResult = realtime.refreshFavoritesRealtime()
+            // 空列表不能直接盖掉已有数据：从别的页面回到首页时，这一轮可能刚好赶上上游超时 /
+            // 定位还没回来，盖掉就变成「附近 1 公里内没找到公交站」，要手动点重新定位才恢复。
+            // 真的没有站时由 [refresh] / [loadNearbyStops] 这些显式路径去更新。
+            val freshStops = nearbyResult.getOrNull()?.takeIf { it.isNotEmpty() }
             edit {
                 it.copy(
-                    nearbyStops = nearbyResult.getOrNull() ?: it.nearbyStops,
-                    favoritesRealtime = favResult.getOrNull() ?: it.favoritesRealtime
+                    nearbyStops = freshStops ?: it.nearbyStops,
+                    favoritesRealtime = favResult.getOrNull()?.takeIf { fav -> fav.isNotEmpty() } ?: it.favoritesRealtime
                 )
             }
             lastRealtimeRefreshAtMs = elapsedRealtimeMillis()
@@ -342,6 +346,21 @@ class BusHomeViewModel(
         val issue = state.locationIssue ?: return
         if (state.isLocating || state.isRefreshing) return
         if (diagnoseLocationIssue() == issue) return
+        refresh()
+    }
+
+    /**
+     * 回到首页时附近是空的：直接重新定位一次。
+     *
+     * 从详情 / 搜索返回时很常见：上一轮请求赶上上游超时或者定位没回来，列表被清空，
+     * 用户看到「附近 1 公里内没找到公交站」，得手点「重新定位」或者干等下一轮轮询才恢复。
+     */
+    fun refreshNearbyIfEmpty() {
+        val state = _uiState.value
+        if (state.nearbyStops.isNotEmpty()) return
+        if (state.isLocating || state.isRefreshing || state.isLoadingNearby) return
+        // 首次进入还没刷过：init 已经在刷了，别重复定位
+        if (lastRealtimeRefreshAtMs == 0L) return
         refresh()
     }
 

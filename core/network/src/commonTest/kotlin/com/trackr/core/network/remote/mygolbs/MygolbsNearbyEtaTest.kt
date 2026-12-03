@@ -3,6 +3,8 @@ package com.trackr.core.network.remote.mygolbs
 import com.trackr.core.domain.arrival.ArrivalRules
 import com.trackr.core.domain.arrival.ArrivalText
 import com.trackr.core.domain.arrival.ArrivalTone
+import com.trackr.core.domain.platform.MonotonicClock
+import com.trackr.core.domain.platform.ProcessMonotonicClock
 import com.trackr.core.network.testing.MockReply
 import com.trackr.core.network.testing.mockHttpClient
 import io.ktor.http.decodeURLPart
@@ -34,8 +36,10 @@ class MygolbsNearbyEtaTest {
     private fun cmd105(lineName: String = "1路"): String =
         """{"status":"1","data":[{"lineName":"$lineName","upperOrDown":"1","from":"起点站","to":"终点站","neartext":"2站 [开往 终点站]","stationID":"4"}]}"""
 
+    /** 站表：本站排在**第 5 站**，和 CMD=105 的 `stationID=4` 对得上（核对站序不会把站序改掉） */
     private fun cmd103(station: String, coord: Pair<Double, Double>, bothDirectionsSame: Boolean): String {
-        val items = listOf("起点站", station, "终点站").withIndex().joinToString(",") { (i, name) ->
+        val names = listOf("起点站", "第2站", "第3站", "第4站", station, "终点站")
+        val items = names.withIndex().joinToString(",") { (i, name) ->
             val (lat, lng) = if (name == station) coord else 24.48000000 to 118.09000000
             """{"stationName":"$name","stationOrder":${i + 1},"station_lat":$lat,"station_lon":$lng}"""
         }
@@ -53,8 +57,9 @@ class MygolbsNearbyEtaTest {
 
     private fun client(
         lineName: String = "1路",
-        cmd104Reply: () -> String = { cmd104() },
-        twoPlatforms: Boolean = false
+        cmd104Reply: () -> MockReply = { MockReply(cmd104()) },
+        twoPlatforms: Boolean = false,
+        clock: MonotonicClock = ProcessMonotonicClock
     ) = MygolbsApiClient(
         mockHttpClient { request ->
             val form = request.body.split("&").mapNotNull { part ->
@@ -69,10 +74,11 @@ class MygolbsNearbyEtaTest {
                     val coord = if (twoPlatforms && direction == "2") platformB else platformA
                     MockReply(cmd103(STATION, coord, bothDirectionsSame = !twoPlatforms))
                 }
-                "104" -> MockReply(cmd104Reply())
+                "104" -> cmd104Reply()
                 else -> error("unexpected CMD=$cmd")
             }
-        }
+        },
+        clock = clock
     )
 
     @Test
@@ -98,7 +104,7 @@ class MygolbsNearbyEtaTest {
 
     @Test
     fun nearby_cmd104Unavailable_keepsStatusTextOnly() = runBlocking {
-        val stops = client(cmd104Reply = { """{"status":"0","msg":"error"}""" })
+        val stops = client(cmd104Reply = { MockReply("""{"status":"0","msg":"error"}""") })
             .getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
 
         val status = stops.single().lines.single()
@@ -109,7 +115,7 @@ class MygolbsNearbyEtaTest {
     @Test
     fun nearby_noRealTimeLine_isNotQueried() = runBlocking {
         // hasReal=0（未开通实时）：不查 CMD=104，也不该出现车辆
-        val stops = client(cmd104Reply = { cmd104(hasReal = 0) })
+        val stops = client(cmd104Reply = { MockReply(cmd104(hasReal = 0)) })
             .getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
 
         assertTrue(stops.single().lines.single().approachingBuses.isEmpty())
@@ -119,7 +125,7 @@ class MygolbsNearbyEtaTest {
     fun nearby_lessThanOneMinute_isArriving_notNoEta() = runBlocking {
         // 上游 busToStationTime = 0 表示「小于1分钟」（busToStationTimeTips = "小于1分钟"），
         // 车已经在最后一站区间里。以前当成「无预测」，页面退成「1站 · 暂无到站时间」。
-        val stops = client(cmd104Reply = { cmd104(count = 1, minutes = 0.0) })
+        val stops = client(cmd104Reply = { MockReply(cmd104(count = 1, minutes = 0.0)) })
             .getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
 
         val status = stops.single().lines.single()
@@ -139,6 +145,39 @@ class MygolbsNearbyEtaTest {
 
         val bus = platforms.single().lines.single().approachingBuses.single()
         assertEquals(420, bus.etaSeconds, "站点页也要有预计到达时间")
+    }
+
+    /**
+     * 缓存过期那一轮如果 CMD=104 请求失败，不能把分钟数抹掉退回「6站」——
+     * 首页每 5 秒刷一次，抹掉再补回来就是肉眼可见的跳动。
+     */
+    @Test
+    fun nearby_transientFailure_keepsLastKnownEta() = runBlocking {
+        val clock = TestClock()
+        var failing = false
+        val api = client(
+            cmd104Reply = {
+                if (failing) MockReply("", code = 500) else MockReply(cmd104())
+            },
+            clock = clock
+        )
+
+        val first = api.getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
+        assertEquals(420, first.single().lines.single().approachingBuses.single().etaSeconds)
+
+        failing = true
+        clock.now += 60_000L // 45 秒短缓存过期，这一轮会真的去请求
+        val second = api.getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
+
+        assertEquals(
+            420,
+            second.single().lines.single().approachingBuses.singleOrNull()?.etaSeconds,
+            "请求失败要沿用上一次的分钟数，不能退回只显示站数"
+        )
+    }
+
+    private class TestClock(var now: Long = 0L) : MonotonicClock {
+        override fun elapsedMillis(): Long = now
     }
 
     private companion object {

@@ -31,8 +31,12 @@ fun BusHomeRoute(
         onStopOrDispose { viewModel.setPollingActive(false) }
     }
 
-    // 上一次定位失败的话，回到前台（多半刚从系统设置里开了定位 / 补了权限）静默再试一次，见 issue #34
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.retryLocationIfFailed() }
+    // 上一次定位失败的话，回到前台（多半刚从系统设置里开了定位 / 补了权限）静默再试一次，见 issue #34；
+    // 附近是空的（上一轮赶上超时被清空）也直接重新定位，不让用户干等下一轮轮询
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.retryLocationIfFailed()
+        viewModel.refreshNearbyIfEmpty()
+    }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
