@@ -885,9 +885,9 @@ class StopDetailViewModelTest {
         val state = viewModel.uiState.value
         assertEquals("3 条线", state.subtitle)
         val (r49, r71, rTemp) = state.rows
-        // 数据源说「即将到站」但没给车：这本身就是到站状态，和首页一样显示「到站了」（绿色），
-        // 不能当一句灰字贴在右边
-        assertEquals("到站了", r49.arrival.value)
+        // 数据源说「即将到站」但没给车：车还没停靠，显示「即将进站」（绿色），
+        // 不能当一句灰字贴在右边，也不能写成「到站了」
+        assertEquals("即将进站", r49.arrival.value)
         assertEquals(ArrivalTone.Go, r49.arrival.tone)
         assertEquals("", r49.hours)
         // 有来车：8 分钟 / 还有 3 站

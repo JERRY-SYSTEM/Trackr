@@ -108,23 +108,43 @@ class ArrivalTextTest {
         assertEquals("在路上 · 暂无到站时间", nothing.short)
     }
 
-    // ---------- 2. 快到 / 已到 ----------
+    // ---------- 2. 即将进站 / 到站了 ----------
 
     @Test
-    fun arriving_followsArrivalRules() {
-        // 上游到站标志
+    fun imminentAndArrived_areDistinguished() {
+        // 上游到站标志 / 已停靠 / 已开过目标站 → 到站了
         assertTrue(runningLine(5, listOf(bus(order = 5, isArrived = true))) is ArrivalState.Arriving)
-        // ETA 在 1..45 秒
-        assertTrue(runningLine(5, listOf(bus(order = 5, etaSeconds = 45))) is ArrivalState.Arriving)
-        assertFalse(runningLine(5, listOf(bus(order = 5, etaSeconds = 46))) is ArrivalState.Arriving)
-        // ETA <= 0 不算到站
-        assertFalse(runningLine(5, listOf(bus(order = 5, etaSeconds = 0))) is ArrivalState.Arriving)
-        // 坐标有效时插值 >= 0.98 算停靠
         assertTrue(runningLine(5, listOf(bus(order = 5, progress = 0.99f))) is ArrivalState.Arriving)
-        // 坐标缺失时上游默认 1.0，不信插值
-        assertFalse(runningLine(5, listOf(bus(order = 5, progress = 1.0f, hasCoords = false))) is ArrivalState.Arriving)
-        // 单辆车已开过目标站（两次轮询之间错过停靠）
         assertTrue(ArrivalText.stateForBus(5, bus(order = 6)) is ArrivalState.Arriving)
+        // 走到本站、ETA 在 1..45 秒、但还没停靠 → 即将进站，不能写成「到站了」
+        assertEquals(ArrivalState.Imminent(), ArrivalText.stateForBus(5, bus(order = 5, etaSeconds = 45)))
+        assertFalse(runningLine(5, listOf(bus(order = 5, etaSeconds = 46))) is ArrivalState.Imminent)
+        // ETA <= 0 既不算到站，也不算即将进站
+        assertFalse(runningLine(5, listOf(bus(order = 5, etaSeconds = 0))) is ArrivalState.Arriving)
+        assertFalse(runningLine(5, listOf(bus(order = 5, etaSeconds = 0))) is ArrivalState.Imminent)
+        // 坐标有效时插值 >= 0.98 算停靠；坐标缺失时上游默认 1.0，不信
+        assertFalse(runningLine(5, listOf(bus(order = 5, progress = 1.0f, hasCoords = false))) is ArrivalState.Arriving)
+        // 还差一站时只是 ETA 近，仍按站数说话，不叫「即将进站」
+        assertEquals(ArrivalState.OnTheWay(stopsAway = 1, minutes = 1), ArrivalText.stateForBus(5, bus(order = 4, etaSeconds = 45)))
+    }
+
+    @Test
+    fun imminent_mergesTimeAndStopsIntoOneLine() {
+        // 用户要求：即将进站时不再拆「X 分钟 · 还有 Y 站」，统一成一句
+        val d = ArrivalText.format(ArrivalState.Imminent(), lineName = "325路", stopName = "科技园")
+        assertEquals("即将进站", d.value)
+        assertNull(d.unit)
+        assertEquals("即将进站", d.headline)
+        assertEquals("", d.detail)
+        assertEquals("即将进站", d.short)
+        assertEquals(ArrivalTone.Go, d.tone)
+        assertEquals("325路，车即将进站", d.spoken)
+
+        // 后面那辆车的信息仍然给（那是另一辆车，不是这一辆的分钟数/站数）
+        val withNext = ArrivalText.format(ArrivalState.Imminent(nextBusMinutes = 9))
+        assertEquals("即将进站", withNext.headline)
+        assertEquals("下一辆 9 分钟", withNext.detail)
+        assertEquals("即将进站 · 下一辆 9 分钟", withNext.short)
     }
 
     @Test
@@ -305,6 +325,7 @@ class ArrivalTextTest {
         val states = listOf(
             ArrivalState.Loading,
             ArrivalState.OnTheWay(4, 8),
+            ArrivalState.Imminent(),
             ArrivalState.Arriving(),
             ArrivalState.AllPassed("07:20", "白石洲", "22:30"),
             ArrivalState.NotStarted("06:30", null, "白石洲"),
@@ -318,7 +339,9 @@ class ArrivalTextTest {
             assertTrue(d.value.isNotBlank(), "$state 缺大字")
             assertTrue(d.short.isNotBlank(), "$state 缺短文字")
         }
-        assertEquals("325路，车都过了，下一班 7点20分 从 白石洲 发车", ArrivalText.format(states[3], "325路").spoken)
+        // 按下标取会随列表增减而错位，这里直接给状态
+        val allPassed = ArrivalText.format(ArrivalState.AllPassed("07:20", "白石洲", "22:30"), "325路").spoken
+        assertEquals("325路，车都过了，下一班 7点20分 从 白石洲 发车", allPassed)
     }
 
     @Test
@@ -328,6 +351,7 @@ class ArrivalTextTest {
         assertEquals("${who}正在查车", say(ArrivalState.Loading))
         assertEquals("${who}还有 2 站，大约 4 分钟到科技园站", say(ArrivalState.OnTheWay(2, 4)))
         assertEquals("${who}还有 3 站到科技园站", say(ArrivalState.OnTheWay(3, null)))
+        assertEquals("${who}车即将进站", say(ArrivalState.Imminent()))
         assertEquals("${who}车到科技园站了，快去上车", say(ArrivalState.Arriving()))
         assertEquals("${who}车都过了，下一班 7点20分 从 白石洲 发车", say(ArrivalState.AllPassed("07:20", "白石洲", "22:30")))
         assertEquals("${who}车都过了，暂无下一班发车时间，末班 22点30分", say(ArrivalState.AllPassed(null, "白石洲", "22:30")))
@@ -381,7 +405,9 @@ class ArrivalTextTest {
         val base = TrackingSessionState(isActive = true, stopsRemaining = 2, etaSeconds = 240)
         assertEquals(ArrivalState.OnTheWay(2, 4), ArrivalText.stateForSession(base))
         assertEquals(ArrivalState.Loading, ArrivalText.stateForSession(base.copy(stopsRemaining = -1)))
-        assertEquals(ArrivalState.Arriving(), ArrivalText.stateForSession(base.copy(stopsRemaining = 0, etaSeconds = 30)))
+        // 剩 0 站但车只是马上进站（ETA 30 秒、还没停靠）→ 即将进站
+        assertEquals(ArrivalState.Imminent(), ArrivalText.stateForSession(base.copy(stopsRemaining = 0, etaSeconds = 30)))
+        // 上游明确「已停靠」才是到站了
         assertEquals(
             ArrivalState.Arriving(),
             ArrivalText.stateForSession(base.copy(stopsRemaining = 0, isBusArrivedAtStop = true, etaSeconds = 0))

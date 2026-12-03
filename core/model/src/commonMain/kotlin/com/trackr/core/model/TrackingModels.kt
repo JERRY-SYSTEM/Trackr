@@ -95,7 +95,8 @@ data class WatchLine(
  *
  * @param busId 离上车站最近、还没开过上车站的车；没车时为 null
  * @param stopsRemaining 这辆车离上车站还有几站，-1 = 没车
- * @param isArrived 这辆车已到上车站
+ * @param isArrived 这辆车已到上车站（含「马上进站」，上车判定要比显示早一点）
+ * @param isImminent 这辆车只是**即将进站**（走到本站、还没停靠，ETA 在进站区间）：显示「即将进站」用
  * @param hasData 最近一次请求拿到了这条线的数据（false = 某线无数据）
  * @param candidateBusId 定位判上车（Q17）：车到站、人在站附近，正在确认是否上了这辆
  * @param approachAlertedBusId 已经为哪辆车发过「快到了」提醒（换车才再提醒）
@@ -111,6 +112,8 @@ data class WatchedLine(
     val stopsRemaining: Int = -1,
     val etaSeconds: Int = -1,
     val isArrived: Boolean = false,
+    /** 只是「即将进站」：车走到本站还没停靠。[isArrived] 为 true 时本字段才有意义（见 ArrivalRules） */
+    val isImminent: Boolean = false,
     val hasData: Boolean = false,
     val statusText: String = "",
     val candidateBusId: String? = null,

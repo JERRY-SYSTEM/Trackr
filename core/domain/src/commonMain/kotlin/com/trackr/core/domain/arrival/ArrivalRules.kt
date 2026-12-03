@@ -36,6 +36,28 @@ object ArrivalRules {
         return isBusStopped(bus) || isEtaImminent(bus.etaSeconds)
     }
 
+    /**
+     * 车是否**真的停靠了**（或已经开过）[targetOrder]：这才叫「到站了」。
+     *
+     * 和 [isBusArrivedAtOrder] 的区别只有一条：车走到本站这一格、但 ETA 还在进站区间、还没停靠，
+     * 这里返回 false——那是「即将进站」（见 [isBusApproachingStop]）。
+     * 上车判定仍然用 [isBusArrivedAtOrder]（宁可早一点提醒，别让人错过车）；
+     * **显示**要用这两个分得清的判断，否则「即将进站」会被写成「到站了」。
+     */
+    fun isBusStoppedAtOrder(targetOrder: Int, bus: LiveBus): Boolean =
+        bus.order > targetOrder || (bus.order == targetOrder && isBusStopped(bus))
+
+    /**
+     * 车是否**即将进站**：已经走到本站这一格、还没停靠，ETA 落在 [IMMINENT_ETA_RANGE]。
+     *
+     * 各数据源落到这里的形态不同，但都收敛到这一条：
+     * - 掌上公交：`busToStationTime = 0`（「小于1分钟」，`busToStationCount` 为 0 或 1，上游把 order 归到本站）
+     * - 车来了：`value = 0`（还剩 0 站）且 `travelTime` 在 45 秒内、`state != 1`
+     * - 站牌只有文字时：「即将到站」「即将进站」（由 [com.trackr.core.domain.arrival.ArrivalText.forStatus] 兜）
+     */
+    fun isBusApproachingStop(targetOrder: Int, bus: LiveBus): Boolean =
+        bus.order == targetOrder && !isBusStopped(bus) && isEtaImminent(bus.etaSeconds)
+
     /** 会话层面的到站：剩 0 站且（已停靠 或 ETA 在进站区间） */
     fun isSessionArrived(state: TrackingSessionState): Boolean =
         state.stopsRemaining == 0 && (state.isBusArrivedAtStop || isEtaImminent(state.etaSeconds))

@@ -127,6 +127,8 @@ internal fun widgetEtaOf(favorite: FavoriteStationLine, detail: BusLineDetail?):
     val nearestBus = ArrivalText.nearestBus(favorite.targetOrder, detail.buses)
     val progress = when {
         state is ArrivalState.Arriving -> 100
+        // 即将进站：车已经到站前最后一格，进度条几乎满
+        state is ArrivalState.Imminent -> 95
         nearestBus == null -> 0
         favorite.targetOrder - nearestBus.order <= 0 -> 92
         else -> {

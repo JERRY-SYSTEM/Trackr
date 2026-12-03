@@ -23,7 +23,7 @@ class BusArrivalBadgeTest {
     }
 
     @Test
-    fun computeArrivalStatus_imminentEta_isArrived() {
+    fun computeArrivalStatus_imminentEta_isImminent() {
         val bus = LiveBus(
             busId = "bus_1",
             plateOrFleetNo = "粤B12345",
@@ -31,7 +31,8 @@ class BusArrivalBadgeTest {
             etaSeconds = 40
         )
         val status = computeArrivalStatus(targetOrder = 5, approachingBus = bus)
-        assertEquals("到站了", status.text)
+        // 车走到本站、ETA 40 秒但还没停靠：即将进站，不是到站了
+        assertEquals("即将进站", status.text)
         assertTrue(status.isHighlighted)
     }
 

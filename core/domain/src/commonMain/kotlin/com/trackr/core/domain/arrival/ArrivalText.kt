@@ -37,7 +37,20 @@ sealed interface ArrivalState {
     data class OnTheWay(val stopsAway: Int?, val minutes: Int?) : ArrivalState
 
     /**
-     * 快到 / 已到（按 [ArrivalRules] 判：已停靠，或 ETA 在 1..45 秒）。
+     * 即将进站：车已经走到本站这一格、ETA 在 1..45 秒、**但还没停靠**。
+     *
+     * 和 [Arriving]（到站了）分开，是因为数据源分得清、用户也分得清：
+     * 掌上公交的「小于1分钟」、车来了的「还剩 0 站 + 30 秒」都是这一档，
+     * 以前一律写成「到站了」，人跑下楼才发现车还在等红灯。
+     * 文字上不再拆「X 分钟 · 还有 Y 站」，统一合并成一句「即将进站」（见 [ArrivalText.format]）。
+     *
+     * @param nextBusMinutes 后面那辆车还有几分钟
+     * @param nextBusStops 后面那辆车还有几站（没有分钟时用）
+     */
+    data class Imminent(val nextBusMinutes: Int? = null, val nextBusStops: Int? = null) : ArrivalState
+
+    /**
+     * 到站了：车已经停靠本站，或两次轮询之间已经开过去（按 [ArrivalRules.isBusStoppedAtOrder]）。
      * @param nextBusMinutes 后面那辆车还有几分钟
      * @param nextBusStops 后面那辆车还有几站（没有分钟时用）
      */
@@ -147,7 +160,9 @@ object ArrivalText {
         val bus = nearestBus(targetOrder, buses) ?: buses.firstOrNull()
             ?: return statusTextRank(statusText) ?: RANK_NO_BUS
         return when (val state = stateForBus(targetOrder, bus)) {
+            // 「到站了」和「即将进站」都排最前，两者之间不再细分
             is ArrivalState.Arriving -> 0
+            is ArrivalState.Imminent -> 0
             is ArrivalState.OnTheWay -> state.minutes?.let { it * 60 }
                 ?: state.stopsAway?.let { it * STOP_SECONDS_ESTIMATE }
                 ?: RANK_UNKNOWN
@@ -176,30 +191,34 @@ object ArrivalText {
     /**
      * 由一辆最近的车判状态（首页、站点页的行只有这一辆）。
      * 拿不到站序（[targetOrder] 或车的 order <= 0）时只看到站标志和 ETA。
+     *
+     * 三档要分清：已停靠/已开过 → [ArrivalState.Arriving]（到站了）；
+     * 走到本站但还没停、ETA 在进站区间 → [ArrivalState.Imminent]（即将进站）；其余 → [ArrivalState.OnTheWay]。
      */
     fun stateForBus(targetOrder: Int, bus: LiveBus): ArrivalState {
         if (targetOrder <= 0 || bus.order <= 0) {
-            return if (ArrivalRules.isBusStopped(bus) || ArrivalRules.isEtaImminent(bus.etaSeconds)) {
-                ArrivalState.Arriving()
-            } else {
-                ArrivalState.OnTheWay(stopsAway = null, minutes = minutesOf(bus.etaSeconds))
+            return when {
+                ArrivalRules.isBusStopped(bus) -> ArrivalState.Arriving()
+                ArrivalRules.isEtaImminent(bus.etaSeconds) -> ArrivalState.Imminent()
+                else -> ArrivalState.OnTheWay(stopsAway = null, minutes = minutesOf(bus.etaSeconds))
             }
         }
         // 已开过目标站（两次轮询之间错过停靠）也算到站，由 ArrivalRules 判
-        return if (ArrivalRules.isBusArrivedAtOrder(targetOrder, bus)) {
-            ArrivalState.Arriving()
-        } else {
-            ArrivalState.OnTheWay(stopsAway = targetOrder - bus.order, minutes = minutesOf(bus.etaSeconds))
+        return when {
+            ArrivalRules.isBusStoppedAtOrder(targetOrder, bus) -> ArrivalState.Arriving()
+            ArrivalRules.isBusApproachingStop(targetOrder, bus) -> ArrivalState.Imminent()
+            else -> ArrivalState.OnTheWay(stopsAway = targetOrder - bus.order, minutes = minutesOf(bus.etaSeconds))
         }
     }
 
     /**
      * 由追踪会话判状态（通知、追踪卡）：还没选到车为 [ArrivalState.Loading]，
-     * 到站按 [ArrivalRules.isSessionArrived]。
+     * 到站按 [ArrivalRules.isSessionArrived]；只是 ETA 进了进站区间、车还没停靠则是 [ArrivalState.Imminent]。
      */
     fun stateForSession(session: TrackingSessionState): ArrivalState = when {
         session.stopsRemaining < 0 -> ArrivalState.Loading
-        ArrivalRules.isSessionArrived(session) -> ArrivalState.Arriving()
+        ArrivalRules.isSessionArrived(session) ->
+            if (session.isBusArrivedAtStop) ArrivalState.Arriving() else ArrivalState.Imminent()
         else -> ArrivalState.OnTheWay(stopsAway = session.stopsRemaining, minutes = minutesOf(session.etaSeconds))
     }
 
@@ -223,15 +242,17 @@ object ArrivalText {
         val nearest = nearestBus(targetOrder, buses)
         if (nearest != null) {
             val state = stateForBus(targetOrder, nearest)
-            if (state !is ArrivalState.Arriving) return state
+            // 「到站了」和「即将进站」都要补一句后面那辆车还有多久
+            if (state !is ArrivalState.Arriving && state !is ArrivalState.Imminent) return state
             val following = nearestBus(targetOrder, buses - nearest)
-            return if (following == null) {
-                state
-            } else {
-                ArrivalState.Arriving(
-                    nextBusMinutes = minutesOf(following.etaSeconds),
-                    nextBusStops = (targetOrder - following.order).takeIf { targetOrder > 0 && following.order > 0 }
-                )
+            val nextMinutes = following?.let { minutesOf(it.etaSeconds) }
+            val nextStops = following?.let { next ->
+                (targetOrder - next.order).takeIf { targetOrder > 0 && next.order > 0 }
+            }
+            return when (state) {
+                is ArrivalState.Arriving -> state.copy(nextBusMinutes = nextMinutes, nextBusStops = nextStops)
+                is ArrivalState.Imminent -> state.copy(nextBusMinutes = nextMinutes, nextBusStops = nextStops)
+                else -> state
             }
         }
         return when (operatingState) {
@@ -296,7 +317,9 @@ object ArrivalText {
         }
         val text = status.statusText.trim()
         if (text.isNotEmpty()) {
-            if (isArrivingText(text)) return format(ArrivalState.Arriving())
+            // 「即将到站」是车还没停，「已到站」才是真到了，两档文字不一样
+            if (isImminentText(text)) return format(ArrivalState.Imminent())
+            if (isArrivedText(text)) return format(ArrivalState.Arriving())
             val tone = if (isEndedText(text)) ArrivalTone.Warn else ArrivalTone.Mute
             // 数据源的状态字照写照读
             return ArrivalDisplay(
@@ -311,9 +334,11 @@ object ArrivalText {
         return format(ArrivalState.NoService("暂无在途车辆"))
     }
 
-    /** 状态文字本身就是「车到了」：即将到站 / 即将进站 / 已到站 */
-    private fun isArrivingText(text: String): Boolean =
-        text.startsWith("即将") || text.startsWith("已到站") || text == "到站"
+    /** 状态文字是「车马上进站」：即将到站 / 即将进站 */
+    private fun isImminentText(text: String): Boolean = text.startsWith("即将")
+
+    /** 状态文字是「车已经到站」：已到站 / 到站 */
+    private fun isArrivedText(text: String): Boolean = text.startsWith("已到站") || text == "到站"
 
     private fun isEndedText(text: String): Boolean = OUT_OF_SERVICE_WORDS.any { text.contains(it) }
 
@@ -351,6 +376,22 @@ object ArrivalText {
             )
 
             is ArrivalState.OnTheWay -> formatOnTheWay(state, who, toStop)
+
+            is ArrivalState.Imminent -> {
+                /* 「即将进站」只给这一句，不再拆「2 分钟 · 还有 1 站」：
+                   车就在眼前，报分钟数没有意义，也没地方放两个数字。
+                   后面那辆车还有多久仍然写在下面一行（那是另一辆车的信息，不是这一辆的）。 */
+                val nextPart = state.nextBusMinutes?.let { "下一辆 $it 分钟" }
+                    ?: state.nextBusStops?.let { "下一辆还有 $it 站" }
+                ArrivalDisplay(
+                    value = "即将进站",
+                    unit = null,
+                    detail = nextPart.orEmpty(),
+                    short = listOfNotNull("即将进站", nextPart).joinToString(" · "),
+                    tone = ArrivalTone.Go,
+                    spoken = "${who}车即将进站" + (nextPart?.let { "，$it" } ?: "")
+                )
+            }
 
             is ArrivalState.Arriving -> {
                 val nextPart = state.nextBusMinutes?.let { "下一辆 $it 分钟" }

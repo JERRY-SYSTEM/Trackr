@@ -659,7 +659,13 @@ class ChelaileApiClient(
                 else -> 0
             }
 
-            val isArrived = state == 1 || (stopsAway == 0 && (travelTime in 0..20 || (distanceToDest != null && distanceToDest <= 50)))
+            // value = 0（还剩 0 站）只说明车进了最后一站区间，**不等于**已经停靠：
+            // - state == 1：上游明确的「已到站」
+            // - 没有这个标志时，只有「到站时间 0 秒」或「距站 50 米内」才算停靠
+            // - 还剩 1..45 秒的是「即将进站」（ArrivalRules.isBusApproachingStop），
+            //   以前 0..20 秒直接算到站，和掌上公交「小于1分钟」的说法对不上
+            val isArrived = state == 1 ||
+                (stopsAway == 0 && (travelTime == 0 || (distanceToDest != null && distanceToDest <= 50)))
 
             liveBuses.add(
                 LiveBus(
@@ -861,8 +867,11 @@ class ChelaileApiClient(
             val etaSecs = etaPair?.first ?: -1
             val recommTip = etaPair?.second
 
-            // 到达判定：如果目标就是本站且剩余时间极小，或上游提示已到站
-            val isArrivedAtTarget = targetOrder != null && bOrder == targetOrder && (etaSecs in 0..20 || recommTip?.contains("已到站") == true)
+            // 到达判定：目标就是本站、且到站时间已经到 0（或上游明说「已到站」）才算停靠；
+            // 剩下 1..45 秒是「即将进站」，交给 ArrivalRules.isBusApproachingStop 判，
+            // 以前 0..20 秒一律算到站，和掌上公交「小于1分钟」的说法不一致
+            val isArrivedAtTarget = targetOrder != null && bOrder == targetOrder &&
+                (etaSecs == 0 || recommTip?.contains("已到站") == true)
             val prevStop = stopsList.find { it.order == bOrder - 1 }
             val targetStop = stopsList.find { it.order == bOrder }
 

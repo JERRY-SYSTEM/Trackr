@@ -584,9 +584,15 @@ class RouteDetailViewModel(
                                 // 到站口径统一走 ArrivalRules（ETA 1..45 秒、坐标缺失不信插值），文字走 ArrivalText
                                 val arrivalState = ArrivalText.stateForBus(targetOrder, nearest)
                                 val isArrived = arrivalState is ArrivalState.Arriving
+                                val isImminent = arrivalState is ArrivalState.Imminent
                                 val etaMinutes = ArrivalText.minutesOf(nearest.etaSeconds) ?: (stopsLeft * 2).coerceAtLeast(1)
                                 val etaText = ArrivalText.format(arrivalState).short
-                                val shortChipEta = if (isArrived) "已到站" else "${stopsLeft}站"
+                                // 「即将进站」不再退回「N 站」：车就在眼前，站数没意义
+                                val shortChipEta = when {
+                                    isArrived -> "已到站"
+                                    isImminent -> "即将进站"
+                                    else -> "${stopsLeft}站"
+                                }
 
                                 CandidateLineRealtimeInfo(
                                     lineId = candidate.lineId,

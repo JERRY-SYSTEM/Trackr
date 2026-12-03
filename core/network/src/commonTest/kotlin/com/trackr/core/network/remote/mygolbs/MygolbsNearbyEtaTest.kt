@@ -122,9 +122,10 @@ class MygolbsNearbyEtaTest {
     }
 
     @Test
-    fun nearby_lessThanOneMinute_isArriving_notNoEta() = runBlocking {
+    fun nearby_lessThanOneMinute_isImminent_notArrived() = runBlocking {
         // 上游 busToStationTime = 0 表示「小于1分钟」（busToStationTimeTips = "小于1分钟"），
-        // 车已经在最后一站区间里。以前当成「无预测」，页面退成「1站 · 暂无到站时间」。
+        // 车已经在最后一站区间里。以前当成「无预测」，页面退成「1站 · 暂无到站时间」；
+        // 后来又错写成「到站了」——车还没停靠，正确说法是「即将进站」。
         val stops = client(cmd104Reply = { MockReply(cmd104(count = 1, minutes = 0.0)) })
             .getNearbyStops("厦门市", platformA.first, platformA.second, limit = 1)
 
@@ -134,8 +135,9 @@ class MygolbsNearbyEtaTest {
         assertTrue(ArrivalRules.isEtaImminent(bus.etaSeconds), "0 分钟要落进「即将进站」区间")
 
         val display = ArrivalText.format(ArrivalText.stateForBus(status.targetOrder, bus))
-        assertEquals("到站了", display.value, "不能再退成「1站 · 暂无到站时间」")
+        assertEquals("即将进站", display.value, "车还没停靠，是即将进站，不是到站了")
         assertEquals(ArrivalTone.Go, display.tone, "即将进站要用绿色")
+        assertEquals("", display.detail, "分钟数和站数都并进「即将进站」，不再单独写")
     }
 
     @Test

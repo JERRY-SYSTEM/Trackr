@@ -374,7 +374,9 @@ internal object WatchTogetherTracker {
                 hasData = true,
                 statusText = lp.statusText
             )
+        // 上车判定用「到了或马上到」（早提醒比错过车好）；显示要分清两档，见 WatchedLine.isImminent
         val arrived = ArrivalRules.isBusArrivedAtOrder(a, best)
+        val imminent = arrived && !ArrivalRules.isBusStoppedAtOrder(a, best)
         line = line.copy(
             busId = best.busId,
             plate = best.friendlyPlate,
@@ -383,6 +385,7 @@ internal object WatchTogetherTracker {
             stopsRemaining = (a - best.order).coerceAtLeast(0),
             etaSeconds = best.etaSeconds,
             isArrived = arrived,
+            isImminent = imminent,
             hasData = true,
             statusText = lp.statusText
         )
@@ -408,6 +411,8 @@ internal object WatchTogetherTracker {
         stopsRemaining = 0,
         etaSeconds = bus?.etaSeconds ?: -1,
         isArrived = true,
+        // 明确「在站上」了，就不再是「即将进站」
+        isImminent = false,
         hasData = true,
         statusText = lp.statusText
     )

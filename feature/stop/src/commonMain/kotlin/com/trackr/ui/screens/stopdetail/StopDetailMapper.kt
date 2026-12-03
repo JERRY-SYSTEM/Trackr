@@ -236,6 +236,8 @@ internal fun watchUiOf(session: TrackingSession?, pageStopId: String, stops: Lis
 
 internal fun watchLineUiOf(wl: WatchedLine, stopName: String): WatchLineUi {
     val state = when {
+        // 车走到本站还没停 = 即将进站；停靠了才是到站了
+        wl.isImminent -> ArrivalState.Imminent()
         wl.isArrived -> ArrivalState.Arriving()
         !wl.hasData -> ArrivalState.Loading
         wl.busId == null -> ArrivalState.NoService("暂无来车", wl.statusText)
@@ -244,7 +246,9 @@ internal fun watchLineUiOf(wl: WatchedLine, stopName: String): WatchLineUi {
             minutes = ArrivalText.minutesOf(wl.etaSeconds)
         )
     }
-    val stopsText = if (wl.busId != null && !wl.isArrived && wl.stopsRemaining >= 0) "还有 ${wl.stopsRemaining} 站" else ""
+    // 即将进站 / 到站了都不再补「还有 0 站」
+    val stopsText =
+        if (wl.busId != null && !wl.isArrived && !wl.isImminent && wl.stopsRemaining >= 0) "还有 ${wl.stopsRemaining} 站" else ""
     return WatchLineUi(
         lineId = wl.line.lineId,
         lineName = wl.line.lineName,

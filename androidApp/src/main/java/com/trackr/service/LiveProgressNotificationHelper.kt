@@ -353,14 +353,17 @@ class LiveProgressNotifier(
      * 状态栏胶囊短文本（Android 16 shortCriticalText，<= 7 字符）。
      * - 等车："B612 2站"，放不下时"等车2站"；车下一站就到上车站时"下一站到"
      * - 乘车："2站下车"；到换乘站"换乘"
-     * 「到站」只按 [ArrivalRules] 判（ETA 1..45 秒或已停靠），剩 0 站但没到不写「即将进站」
+     * 等车阶段「到站」分两档（[ArrivalRules] 判）：真的停靠了「到站了」，只是马上进站「即将进站」；
+     * 剩 0 站但 ETA 还远时写「下一站到」。
      */
     fun shortCriticalTextFor(state: TrackingSessionState): String {
+        val arrival = ArrivalText.stateForSession(state)
         val isArrived = isArrivedState(state)
         return when (state.legPhase) {
             LegPhase.WAITING_BOARD -> when {
                 state.stopsRemaining < 0 -> "等车中"
-                isArrived -> "到站了"
+                arrival is ArrivalState.Arriving -> "到站了"
+                arrival is ArrivalState.Imminent -> "即将进站"
                 state.stopsRemaining == 0 -> "下一站到"
                 else -> {
                     val withLine = "${state.lineName} ${state.stopsRemaining}站"
@@ -378,7 +381,8 @@ class LiveProgressNotifier(
                 val isMultiLeg = state.totalLegs > 1
                 when {
                     isArrived && isMultiLeg && !isLastLeg(state) -> "换乘中"
-                    isArrived -> "到站了"
+                    arrival is ArrivalState.Arriving -> "到站了"
+                    arrival is ArrivalState.Imminent -> "即将进站"
                     state.stopsRemaining == 0 -> "下一站到"
                     state.stopsRemaining > 0 -> "剩${state.stopsRemaining}站"
                     else -> "追踪中"
@@ -406,6 +410,7 @@ class LiveProgressNotifier(
                 val display = ArrivalText.format(arrival)
                 val title = when {
                     arrival is ArrivalState.Loading -> "${state.lineName} 等车 · $boardName"
+                    arrival is ArrivalState.Imminent -> "${state.lineName} 即将进站 · $boardName"
                     arrival is ArrivalState.Arriving -> "${state.lineName} 到站了 · $boardName"
                     arrival is ArrivalState.OnTheWay && arrival.minutes != null ->
                         "${state.lineName} ${display.headline}到 $boardName"
@@ -414,6 +419,7 @@ class LiveProgressNotifier(
                 }
                 val content = when (arrival) {
                     ArrivalState.Loading -> state.statusSummary
+                    is ArrivalState.Imminent -> "车马上进站，准备好上车"
                     is ArrivalState.Arriving -> "快去上车，上车后点「我已上车」"
                     else -> display.detail.ifBlank { "等车中" }
                 }
@@ -545,6 +551,7 @@ class LiveProgressNotifier(
         val title = primaryTexts.title
         val primaryDetail = when (ArrivalText.stateForSession(state)) {
             ArrivalState.Loading -> state.statusSummary
+            is ArrivalState.Imminent -> "车马上进站，准备好上车"
             is ArrivalState.Arriving -> "快去上车，上车后点「我上车了」"
             else -> primaryTexts.content
         }
@@ -552,12 +559,13 @@ class LiveProgressNotifier(
         return NotificationTexts(title, listOfNotNull(primaryDetail, second).joinToString(" · "), subText, shortText)
     }
 
-    /** 一起等列表里一条线的短文字：「M194 9 分钟」「M194 3 站」「M194 到站了」「M194 暂无来车」 */
+    /** 一起等列表里一条线的短文字：「M194 9 分钟」「M194 3 站」「M194 即将进站」「M194 到站了」「M194 暂无来车」 */
     internal fun watchLineShort(line: WatchedLine): String {
         val name = line.line.lineName
         val minutes = ArrivalText.minutesOf(line.etaSeconds)
         return when {
             line.busId == null -> if (line.hasData) "$name 暂无来车" else "$name 暂无数据"
+            line.isImminent -> "$name 即将进站"
             line.isArrived -> "$name 到站了"
             minutes != null -> "$name $minutes 分钟"
             line.stopsRemaining >= 0 -> "$name ${line.stopsRemaining} 站"

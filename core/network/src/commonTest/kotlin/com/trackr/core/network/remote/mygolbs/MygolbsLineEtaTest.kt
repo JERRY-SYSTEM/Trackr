@@ -51,7 +51,7 @@ class MygolbsLineEtaTest {
     )
 
     @Test
-    fun lessThanOneMinute_isArriving_notNoEta() = runBlocking {
+    fun lessThanOneMinute_isImminent_notArrived() = runBlocking {
         val detail = client().getLineDetail("mg:350200:厦门市:722路:1", targetOrder = 3)
 
         val bus = detail.buses.single()
@@ -70,7 +70,9 @@ class MygolbsLineEtaTest {
             firstTime = "05:50",
             lastTime = "20:30"
         )
-        assertEquals(ArrivalState.Arriving(), state, "线路页也要显示到站，不能是「下一站 · 暂无到站时间」")
+        // 「小于1分钟」= 车还没停靠：显示「即将进站」，以前错写成「到站了」
+        assertEquals(ArrivalState.Imminent(), state, "「小于1分钟」是即将进站，不是到站了")
+        assertEquals("即将进站", ArrivalText.format(state).value)
     }
 
     @Test

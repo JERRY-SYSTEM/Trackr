@@ -176,6 +176,8 @@ internal object BusHomeMapper {
     fun watchedLineState(line: WatchedLine): ArrivalState = when {
         !line.hasData -> ArrivalState.NoService(line.statusText.ifBlank { "暂无数据" })
         line.busId == null -> ArrivalState.NoService(line.statusText.ifBlank { "暂无在途车辆" })
+        // 车走到本站还没停 = 即将进站；停靠了才是到站了
+        line.isImminent -> ArrivalState.Imminent()
         line.isArrived -> ArrivalState.Arriving()
         else -> ArrivalState.OnTheWay(
             stopsAway = line.stopsRemaining.takeIf { it >= 0 },
