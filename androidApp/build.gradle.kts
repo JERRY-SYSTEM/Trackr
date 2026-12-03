@@ -91,13 +91,14 @@ android {
         }
         release {
             isMinifyEnabled = true
-            // 资源压缩必须关：AGP 9.5 的「优化版」资源 shrinker 在 ABI 分包时会把其中一个 split
-            // 的 AndroidManifest.xml 和整个 res/ 一起吃掉，armeabi-v7a 包出来装不上
-            // （apksigner 报 Missing AndroidManifest.xml，包里只剩 dex + so + assets）。
-            // 构建日志里有预告：「Running optimized resource shrinking with final R class ids is
-            // not supported and can lead to missing resources」——高德 SDK 的 R 字段是 final。
-            // 关掉只多 2~3 MB，换 32 位包可用。要恢复请先确认 AGP 已修这个问题。
-            isShrinkResources = false
+            // 代码压缩（R8）与资源压缩都开。
+            // 注意：AGP 9.5.0 ~ 9.5.2 的「优化版」资源 shrinker 在 ABI 分包时会吃掉其中一个 split
+            // 的 AndroidManifest.xml 和整个 res/（armeabi-v7a 包只剩 dex + so + assets，装不上，
+            // apksigner 报 Missing AndroidManifest.xml）。日志里的预告是：
+            // 「Running optimized resource shrinking with final R class ids is not supported
+            //  and can lead to missing resources」（高德 SDK 的 R 字段是 final）。
+            // AGP 9.5.3 已修好这一条（实测两个 ABI 包都完整），所以**不要低于 9.5.3**。
+            isShrinkResources = true
             buildConfigField("String", "AMAP_ANDROID_KEY", "\"$amapAndroidKeyRelease\"")
             manifestPlaceholders["AMAP_ANDROID_KEY"] = amapAndroidKeyRelease
             proguardFiles(
