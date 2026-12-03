@@ -30,6 +30,13 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
+import com.trackr.core.designsystem.component.TrackrMenuTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
@@ -84,7 +91,7 @@ import com.trackr.feature.me.resources.me_theme_light
 import com.trackr.feature.me.resources.me_theme_dark
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCodeProvider
-import com.trackr.ui.components.common.TrackrSelectMenu
+import com.trackr.ui.icons.TrackrIcons
 import com.trackr.feature.me.resources.Res as MeRes
 import com.trackr.feature.me.resources.me_about_app
 import com.trackr.feature.me.resources.me_about_title
@@ -693,15 +700,49 @@ private fun <T> DropdownSettingRow(
         )
         // 零尺寸盒子放在点击处当锚点，菜单就从手指下面弹出
         Box(modifier = Modifier.offset { IntOffset(tap.x.roundToInt(), tap.y.roundToInt()) }) {
-            // 菜单样式和线路列表的「排序方式」共用一份（core:ui 的 TrackrSelectMenu）
-            TrackrSelectMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                options = options,
-                selected = selected,
-                label = label,
-                onSelect = onSelect,
-            )
+            // 菜单三处圆角压回 M3 默认（容器 16 / 选中项 12 / 未选中项 4）= KernelSU 的取值。
+            // 我们的形状阶梯整体放大过一档，直接套会比 KernelSU 圆一大圈，所以只在这里覆盖。
+            TrackrMenuTheme {
+                // 照 KernelSU 的结构：Popup 本身不画底（没有描边、没有内边距），
+                // 容器交给 DropdownMenuGroup，选项的圆角跟容器共用同一套 MenuDefaults 形状，
+                // 所以第一项/最后一项的选中色块正好贴着菜单的上下圆角，不会「糊在一起」。
+                DropdownMenuPopup(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                ) {
+                    DropdownMenuGroup(
+                        shapes = MenuDefaults.groupShape(index = 0, count = 1),
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    ) {
+                        options.forEachIndexed { index, option ->
+                            val isSelected = option == selected
+                            SelectableDropdownMenuItem(
+                                selected = isSelected,
+                                onClick = {
+                                    expanded = false
+                                    if (!isSelected) onSelect(option)
+                                },
+                                text = { Text(text = label(option)) },
+                                shapes = MenuDefaults.itemShape(index = index, count = options.size),
+                                // 选中底色用 secondaryContainer（跟首页 chip、开关选中态同一套），
+                                // 不用默认的 tertiaryContainer——蓝种子下那是粉紫，跟整页不搭
+                                colors = MenuDefaults.selectableItemColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
+                                // 只有选中项前面有勾：没选中的文字和勾的左沿对齐，和 KernelSU 一致
+                                selectedLeadingIcon = {
+                                    Icon(
+                                        imageVector = TrackrIcons.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
