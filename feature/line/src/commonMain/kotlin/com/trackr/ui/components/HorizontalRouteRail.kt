@@ -31,7 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -50,7 +50,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.trackr.core.designsystem.rail.drawHorizontalTrackSegment
+import com.trackr.core.designsystem.rail.RailDirection
+import com.trackr.core.designsystem.rail.drawHorizontalRailTrack
+import com.trackr.core.designsystem.rail.drawRailBusMarker
+import com.trackr.core.designsystem.rail.mergeTrackRuns
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.theme.busChipSpringSpec
@@ -79,6 +82,8 @@ private val RailBusLaneHeight = 36.dp
 private val RailTrackHeight = 24.dp
 private val RailChipWidth = 46.dp
 private val RailChipHeight = 18.dp
+/** 轨道上「车在这里」箭头占的画布尺寸（箭头本身比它小一圈，留出描边底色） */
+private val RailMarkerBox = 16.dp
 private val RailNameLineHeight = 14.sp
 /** 轨道上下各留一点，不贴着主卡和页面底部 */
 private val RailVerticalPadding = 16.dp
@@ -92,6 +97,9 @@ private const val RailChipWidthValue = 46f
 /** 测试用的 tag */
 internal object HorizontalRailTags {
     const val ROOT = "horizontal_rail"
+
+    /** 轨道上「车在这里」的位置箭头 */
+    const val BUS_MARKER = "horizontal_rail_bus_marker"
 }
 
 /**
@@ -171,6 +179,28 @@ fun HorizontalRouteRail(
     val selectedOrder = selectedStop?.order ?: 1
     val busColors = MaterialTheme.busColors
     val placements = remember(stops, buses) { placeBuses(stops, buses) }
+    val density = LocalDensity.current
+
+    // 轨道是一条连续的线：先把逐段颜色合并成尽量少的同色段，再一次性画出来（不再每段挖箭头缺口）
+    val trackRuns = remember(stops, selectedOrder, busColors) {
+        mergeTrackRuns(
+            stops.zipWithNext { from, to ->
+                getRouteSegmentColor(
+                    fromOrder = from.order,
+                    toOrder = to.order,
+                    currentSelectedOrder = selectedOrder,
+                    busColors = busColors
+                )
+            }
+        )
+    }
+    // 每站中心的 X 与轨道中心 Y：画的时候直接用，避免每帧重算
+    val stationXs = remember(stops.size, density) {
+        with(density) {
+            List(stops.size) { i -> (RailSidePadding + RailColumnWidth * i + RailColumnWidth / 2).toPx() }
+        }
+    }
+    val trackCenterY = with(density) { (RailBusLaneHeight + RailTrackHeight / 2).toPx() }
 
     // 没有卡片：轨道和站名直接铺在页面背景上，和竖排走向条一致；左右贴满整宽，组件内留 16dp
     Box(
@@ -187,47 +217,9 @@ fun HorizontalRouteRail(
                 .horizontalScroll(scrollState)
         ) {
             Box(Modifier.width(contentWidth).height(stripHeight)) {
-                Spacer(
-                    Modifier
-                        .matchParentSize()
-                        .drawWithCache {
-                            val arrowPath = Path()
-                            val arrowStroke = Stroke(
-                                width = 2.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
-                            )
-                            val trackStroke = 3.dp.toPx()
-                            val arrowGap = 4.dp.toPx()
-                            val arrowArm = 3.dp.toPx()
-                            val arrowSpread = 3.5.dp.toPx()
-                            onDrawBehind {
-                                val y = (RailBusLaneHeight + RailTrackHeight / 2).toPx()
-                                for (i in 0 until stops.size - 1) {
-                                    val startX = (RailSidePadding + RailColumnWidth * i + RailColumnWidth / 2).toPx()
-                                    val endX = (RailSidePadding + RailColumnWidth * (i + 1) + RailColumnWidth / 2).toPx()
-                                    drawHorizontalTrackSegment(
-                                        startX = startX,
-                                        endX = endX,
-                                        y = y,
-                                        color = getRouteSegmentColor(
-                                            fromOrder = stops[i].order,
-                                            toOrder = stops[i + 1].order,
-                                            currentSelectedOrder = selectedOrder,
-                                            busColors = busColors
-                                        ),
-                                        strokeWidth = trackStroke,
-                                        hasArrow = i % 3 == 0,
-                                        arrowPath = arrowPath,
-                                        arrowStroke = arrowStroke,
-                                        arrowGap = arrowGap,
-                                        arrowArm = arrowArm,
-                                        arrowSpread = arrowSpread
-                                    )
-                                }
-                            }
-                        }
-                )
+                Canvas(Modifier.matchParentSize()) {
+                    drawHorizontalRailTrack(runs = trackRuns, stationXs = stationXs, y = trackCenterY)
+                }
 
                 Row(
                     modifier = Modifier
@@ -250,17 +242,75 @@ fun HorizontalRouteRail(
 
                 placements.forEach { placement ->
                     key(placement.bus.busId) {
+                        val bus = placement.bus
+                        val isSelected = bus.busId == selectedBusId
+                        // 车标和轨道上的位置箭头共用同一个动画位置，两者永远对齐
+                        val animatedPosition by animateFloatAsState(
+                            targetValue = placement.position,
+                            animationSpec = busChipSpringSpec(),
+                            label = "bus_${bus.busId}"
+                        )
+                        if (bus.isInTransit) {
+                            RailBusTrackMarker(
+                                position = animatedPosition,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    busColors.busChipContent
+                                },
+                                haloColor = MaterialTheme.colorScheme.background
+                            )
+                        }
                         RailBusChip(
-                            bus = placement.bus,
-                            position = placement.position,
+                            bus = bus,
+                            position = animatedPosition,
                             tier = placement.tier,
-                            isSelected = placement.bus.busId == selectedBusId,
-                            onClick = { onSelectBus(placement.bus) }
+                            isSelected = isSelected,
+                            onClick = { onSelectBus(bus) }
                         )
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * 轨道上的「车在这里」标记：在车标正下方、轨道中心画一个指向行进方向的箭头。
+ *
+ * 以前是每三段轨道挖一个箭头缺口，整条线被切得一段一段的；现在线是连续的，
+ * 箭头只在真的有车跑在 A→B 之间时出现，标出它在这一段上的准确位置。
+ */
+@Composable
+private fun RailBusTrackMarker(
+    position: Float,
+    color: Color,
+    haloColor: Color
+) {
+    val density = LocalDensity.current
+    val trackCenterY = RailBusLaneHeight + RailTrackHeight / 2
+
+    Canvas(
+        modifier = Modifier
+            .offset {
+                val centerX = with(density) {
+                    (RailSidePadding + RailColumnWidth * position + RailColumnWidth / 2).toPx()
+                }
+                val halfSizePx = with(density) { RailMarkerBox.toPx() } / 2f
+                IntOffset(
+                    x = (centerX - halfSizePx).roundToInt(),
+                    y = with(density) { (trackCenterY - RailMarkerBox / 2).toPx() }.roundToInt()
+                )
+            }
+            .size(RailMarkerBox)
+            .testTag(HorizontalRailTags.BUS_MARKER)
+    ) {
+        drawRailBusMarker(
+            center = Offset(size.width / 2f, size.height / 2f),
+            direction = RailDirection.Right,
+            color = color,
+            haloColor = haloColor
+        )
     }
 }
 
@@ -464,7 +514,7 @@ private fun DrawScope.drawRailBracket(
     )
 }
 
-/** 车标：位置用 spring 平滑过去；两辆挤在 46dp 内时上下错开一层 */
+/** 车标：位置由调用方算好动画值传进来（轨道上的位置箭头共用同一个值，两者始终对齐）；两辆挤在 46dp 内时上下错开一层 */
 @Composable
 private fun RailBusChip(
     bus: LiveBus,
@@ -475,11 +525,6 @@ private fun RailBusChip(
 ) {
     val density = LocalDensity.current
     val busColors = MaterialTheme.busColors
-    val animatedPosition by animateFloatAsState(
-        targetValue = position,
-        animationSpec = busChipSpringSpec(),
-        label = "bus_${bus.busId}"
-    )
     val arrived = bus.isArrived
     val containerColor = when {
         isSelected -> MaterialTheme.colorScheme.primaryContainer
@@ -502,7 +547,7 @@ private fun RailBusChip(
         modifier = Modifier
             .offset {
                 val centerPx = with(density) {
-                    (RailSidePadding + RailColumnWidth * animatedPosition + RailColumnWidth / 2).toPx()
+                    (RailSidePadding + RailColumnWidth * position + RailColumnWidth / 2).toPx()
                 }
                 val halfChipPx = with(density) { RailChipWidth.toPx() } / 2f
                 IntOffset(

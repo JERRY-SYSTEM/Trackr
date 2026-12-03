@@ -102,8 +102,93 @@ class HorizontalRouteRailUiTest {
     }
 
     @Test
-    fun emptyStops_rendersNothingAndDoesNotCrash() {
+    fun inTransitBus_drawsPositionMarkerOnTrack() {
+        // 有坐标、没到站：车真跑在两站之间，轨道上要有一个标位置的箭头
+        val bus = LiveBus(
+            busId = "bus_101",
+            plateOrFleetNo = "沪A1234",
+            order = 2,
+            segmentProgress = 0.4f,
+            wgsLat = 31.0,
+            wgsLng = 121.0
+        )
+
         composeTestRule.setContent {
+            TrackrTheme {
+                HorizontalRouteRail(
+                    stops = stops,
+                    buses = listOf(bus),
+                    selectedStop = stops[1],
+                    selectedBusId = null,
+                    scrollState = rememberScrollState(),
+                    onSelectStop = {},
+                    onSelectBus = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(HorizontalRailTags.BUS_MARKER).assertExists()
+    }
+
+    @Test
+    fun arrivedBus_hasNoPositionMarker() {
+        // 已到站的车贴在站上，节点本身就是位置，不再往轨道上打箭头
+        val bus = LiveBus(
+            busId = "bus_101",
+            plateOrFleetNo = "沪A1234",
+            order = 2,
+            segmentProgress = 1f,
+            isArrived = true,
+            wgsLat = 31.0,
+            wgsLng = 121.0
+        )
+
+        composeTestRule.setContent {
+            TrackrTheme {
+                HorizontalRouteRail(
+                    stops = stops,
+                    buses = listOf(bus),
+                    selectedStop = stops[1],
+                    selectedBusId = null,
+                    scrollState = rememberScrollState(),
+                    onSelectStop = {},
+                    onSelectBus = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(HorizontalRailTags.BUS_MARKER).assertDoesNotExist()
+    }
+
+    @Test
+    fun busWithoutCoords_hasNoPositionMarker() {
+        // 坐标缺失时上游一律给 segmentProgress = 1.0，画在中间等于编了个位置出来
+        val bus = LiveBus(
+            busId = "bus_101",
+            plateOrFleetNo = "沪A1234",
+            order = 2,
+            segmentProgress = 0.5f
+        )
+
+        composeTestRule.setContent {
+            TrackrTheme {
+                HorizontalRouteRail(
+                    stops = stops,
+                    buses = listOf(bus),
+                    selectedStop = stops[1],
+                    selectedBusId = null,
+                    scrollState = rememberScrollState(),
+                    onSelectStop = {},
+                    onSelectBus = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(HorizontalRailTags.BUS_MARKER).assertDoesNotExist()
+    }
+
+    @Test
+    fun emptyStops_rendersNothingAndDoesNotCrash() {        composeTestRule.setContent {
             TrackrTheme {
                 HorizontalRouteRail(
                     stops = emptyList(),

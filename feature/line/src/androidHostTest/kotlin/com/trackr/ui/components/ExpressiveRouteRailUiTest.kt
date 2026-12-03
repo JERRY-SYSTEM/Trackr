@@ -2,6 +2,7 @@ package com.trackr.ui.components
 
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -10,6 +11,7 @@ import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -154,6 +156,45 @@ class ExpressiveRouteRailUiTest {
         composeTestRule.onNodeWithText("1234").assertIsDisplayed()
         // 已到站的车辆保持展示“已到站”
         composeTestRule.onNodeWithText("已到站").assertIsDisplayed()
+    }
+
+    @Test
+    fun testVerticalRouteRail_inTransitBusSitsBetweenStops() {
+        val stops = listOf(
+            BusStop(stopId = "1", name = "汉口路", order = 1),
+            BusStop(stopId = "2", name = "人民广场", order = 2)
+        )
+        // 有坐标、没到站：车真跑在两站之间，车标应该落在两站中间，而不是被吸到某一站上
+        val buses = listOf(
+            LiveBus(
+                busId = "bus_101",
+                plateOrFleetNo = "沪A1234",
+                order = 2,
+                segmentProgress = 0.5f,
+                wgsLat = 31.0,
+                wgsLng = 121.0
+            )
+        )
+
+        composeTestRule.setContent {
+            TrackrTheme {
+                ExpressiveRouteRail(
+                    stops = stops,
+                    buses = buses,
+                    selectedStop = stops[0],
+                    onSelectStop = {},
+                    onSelectBus = {}
+                )
+            }
+        }
+
+        val firstStop = composeTestRule.onNodeWithText("汉口路").getUnclippedBoundsInRoot()
+        val secondStop = composeTestRule.onNodeWithText("人民广场").getUnclippedBoundsInRoot()
+        val chip = composeTestRule.onNodeWithText("1234").getUnclippedBoundsInRoot()
+        val chipCenterY = (chip.top + chip.bottom) / 2
+
+        assertTrue("车标应在第一站下面（跑在站间）", chipCenterY > firstStop.bottom)
+        assertTrue("车标应在第二站上面（还没进站）", chipCenterY < secondStop.top)
     }
 
     @Test

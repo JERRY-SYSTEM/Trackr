@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,28 +33,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.trackr.core.designsystem.rail.RouteRailArrowArm
-import com.trackr.core.designsystem.rail.RouteRailArrowGap
-import com.trackr.core.designsystem.rail.RouteRailArrowSpread
-import com.trackr.core.designsystem.rail.RouteRailArrowStrokeWidth
-import com.trackr.core.designsystem.rail.RouteRailStrokeWidth
-import com.trackr.core.designsystem.rail.drawVerticalTrackSegment
+import com.trackr.core.designsystem.rail.RailDirection
+import com.trackr.core.designsystem.rail.drawRailBusMarker
+import com.trackr.core.designsystem.rail.drawVerticalRailTrack
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.theme.BusSemanticColors
@@ -65,10 +62,38 @@ import com.trackr.feature.line.resources.Res as LineRes
 import com.trackr.feature.line.resources.line_arrived
 import com.trackr.feature.line.resources.line_rail_bus
 import com.trackr.feature.line.resources.line_rail_waiting
+import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 // 第 20 步：挪到 commonMain，只保留纵向时间轴（横向走向条与 RouteRailLayoutMode 已删除）
+
+/**
+ * 车是否真的跑在 A→B 之间（有可信坐标、还没到站）。
+ *
+ * 只有这种车的位置才值得画在两站之间、并在轨道上打箭头：坐标缺失时上游一律给
+ * `segmentProgress = 1.0`，把它画在中间等于编了个位置出来。
+ */
+internal val LiveBus.isInTransit: Boolean
+    get() = hasValidProgress && !isArrived
+
+/** 站间轨道段高度（这一段没有在途车辆时） */
+private val RailSegmentHeight = 16.dp
+
+/** 站间轨道段高度（有车跑在这一段时）：给车标让出一行，位置按进度落在段内 */
+private val RailSegmentWithBusHeight = 40.dp
+
+/** 站间车标高度 */
+private val RailTransitChipHeight = 18.dp
+
+/** 站序号列宽 */
+private val RailOrderColumnWidth = 26.dp
+
+/** 轨道列宽 */
+private val RailTrackColumnWidth = 28.dp
+
+/** 站行/轨道段的左右留白 */
+private val RailRowPadding = 8.dp
 
 /**
  * 车牌简写转换函数：
@@ -200,6 +225,7 @@ private fun RouteRailStopItem(
     val isSelected = stop.order == selectedOrder
     val isPassed = stop.order < currentSelectedOrder
     val isLast = index == stops.size - 1
+    val isFirst = index == 0
 
     // 计算该站点上方和下方轨道的连贯颜色，保证相邻站点接缝处颜色严格一致
     val topTrackColor = if (index > 0) {
@@ -213,27 +239,39 @@ private fun RouteRailStopItem(
         busColors.routeTrackActive
     }
 
+    // 跑在「上一站 → 本站」之间的车挂在上面的轨道段上（见上一个 item），本站只留停靠/即将到站的车；
+    // 首站没有上一段可挂，保持原样挂在站行上，否则这辆车会凭空消失
+    val stationBuses = busesByOrder[stop.order].orEmpty().filterNot { it.isInTransit && !isFirst }
+    // 跑在「本站 → 下一站」之间的车，挂到下面的轨道段上，位置才能落在两站之间
+    val transitBuses = if (isLast) {
+        emptyList()
+    } else {
+        busesByOrder[stops[index + 1].order].orEmpty().filter { it.isInTransit }
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         VerticalTimelineRow(
             stop = stop,
             isSelected = isSelected,
             isPassed = isPassed,
-            isFirst = index == 0,
+            isFirst = isFirst,
             isLast = isLast,
             topTrackColor = topTrackColor,
             bottomTrackColor = bottomTrackColor,
             // 查找停靠或正在接近本站的在途车辆：O(1) Map 查找
-            stationBuses = busesByOrder[stop.order].orEmpty(),
+            stationBuses = stationBuses,
             selectedBusId = selectedBusId,
             onSelectStop = { onSelectStop(stop) },
             onSelectBus = onSelectBus
         )
 
-        // 站点之间的轨道连接段（含精准居中的方向指示箭头），颜色与本站下方轨道一致
+        // 站点之间的轨道连接段：一条完整的线，在途车辆按进度落在段内，并画一个行进方向箭头
         if (!isLast) {
             VerticalTrackSegment(
                 segmentColor = bottomTrackColor,
-                hasArrow = (index % 3 == 0)
+                transitBuses = transitBuses,
+                selectedBusId = selectedBusId,
+                onSelectBus = onSelectBus
             )
         }
     }
@@ -556,59 +594,144 @@ private fun VerticalTimelineRow(
 }
 
 /**
- * 纵向时间轴站点之间的轨道连接段（含精准居中于两站正中间的行车方向箭头）
+ * 纵向时间轴站点之间的轨道连接段。
+ *
+ * 整段是一条连续的线，中间不再挖箭头缺口；有车跑在这一段时，车标按
+ * [LiveBus.segmentProgress] 落在段内对应高度，轨道上再画一个向下的行进箭头标出准确位置。
  */
 @Composable
 private fun VerticalTrackSegment(
     segmentColor: Color,
-    hasArrow: Boolean,
+    transitBuses: List<LiveBus>,
+    selectedBusId: String?,
+    onSelectBus: (LiveBus) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val busColors = MaterialTheme.busColors
+    val haloColor = MaterialTheme.colorScheme.background
+    // 主题色要在组合期读出来：drawBehind 的 lambda 不是 @Composable，里面读不了 MaterialTheme
+    val selectedMarkerColor = MaterialTheme.colorScheme.primary
+    val transitMarkerColor = busColors.busChipContent
+    val height = if (transitBuses.isEmpty()) RailSegmentHeight else RailSegmentWithBusHeight
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(16.dp)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .height(height)
+            .padding(horizontal = RailRowPadding),
+        verticalAlignment = Alignment.Top
     ) {
-        // 与站序号 26.dp 严格对齐
-        Spacer(modifier = Modifier.width(26.dp))
+        // 与站序号列严格对齐
+        Spacer(modifier = Modifier.width(RailOrderColumnWidth))
 
-        // 纵向轨道段 (宽度 28.dp，严格对齐上下站点的轨道中心，复用 Path 缓冲区)
-        Spacer(
+        // 轨道段（宽度 28.dp，严格对齐上下站点的轨道中心）
+        Box(
             modifier = Modifier
-                .width(28.dp)
+                .width(RailTrackColumnWidth)
                 .fillMaxHeight()
-                .drawWithCache {
-                    val arrowPath = Path()
-                    val arrowStroke = Stroke(
-                        width = RouteRailArrowStrokeWidth.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
+                .drawBehind {
+                    val centerX = size.width / 2f
+                    // 上下各留 1.5px 重叠，和相邻站行/轨道段的线接上，不露缝
+                    drawVerticalRailTrack(
+                        x = centerX,
+                        startY = -1.5f,
+                        endY = size.height + 1.5f,
+                        color = segmentColor
                     )
-                    val strokeWidthPx = RouteRailStrokeWidth.toPx()
-                    val arrowGap = RouteRailArrowGap.toPx()
-                    val arrowArm = RouteRailArrowArm.toPx()
-                    val arrowSpread = RouteRailArrowSpread.toPx()
-                    val overlap = 1.5f
-
-                    onDrawBehind {
-                        val centerX = size.width / 2f
-                        drawVerticalTrackSegment(
-                            x = centerX,
-                            startY = -overlap,
-                            endY = size.height + overlap,
-                            color = segmentColor,
-                            strokeWidth = strokeWidthPx,
-                            hasArrow = hasArrow,
-                            arrowPath = arrowPath,
-                            arrowStroke = arrowStroke,
-                            arrowGap = arrowGap,
-                            arrowArm = arrowArm,
-                            arrowSpread = arrowSpread
+                    // 在途车辆：在线上的准确位置打一个向下的行程箭头
+                    transitBuses.forEach { bus ->
+                        drawRailBusMarker(
+                            center = Offset(centerX, size.height * bus.segmentProgress.coerceIn(0f, 1f)),
+                            direction = RailDirection.Down,
+                            color = if (bus.busId == selectedBusId) selectedMarkerColor else transitMarkerColor,
+                            haloColor = haloColor
                         )
                     }
                 }
         )
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        // 车标：与站名同列，高度按进度落在段内
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            transitBuses.forEach { bus ->
+                key(bus.busId) {
+                    RailTransitBusChip(
+                        bus = bus,
+                        progress = bus.segmentProgress,
+                        segmentHeight = height,
+                        isSelected = bus.busId == selectedBusId,
+                        onClick = { onSelectBus(bus) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 站间车标：车牌胶囊按进度落在轨道段里，和轨道上的箭头同一个高度。
+ *
+ * 停在站上的车仍然挂在站行上；只有真跑在两站之间的车才出现在这里，
+ * 这样「车到哪了」是照着位置看的，不用去数它挂在哪个站名下。
+ */
+@Composable
+private fun RailTransitBusChip(
+    bus: LiveBus,
+    progress: Float,
+    segmentHeight: Dp,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val density = LocalDensity.current
+    val busColors = MaterialTheme.busColors
+    val containerColor = if (isSelected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        busColors.busChipContainer
+    }
+    val contentColor = if (isSelected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        busColors.busChipContent
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(9.dp),
+        color = containerColor,
+        contentColor = contentColor,
+        border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = Modifier
+            .offset {
+                val segmentPx = with(density) { segmentHeight.toPx() }
+                val chipPx = with(density) { RailTransitChipHeight.toPx() }
+                // 车标中心对齐轨道上的箭头，靠近两端时夹在段内，不越界压到站行
+                val y = (segmentPx * progress.coerceIn(0f, 1f) - chipPx / 2f)
+                    .coerceIn(0f, (segmentPx - chipPx).coerceAtLeast(0f))
+                IntOffset(x = 0, y = y.roundToInt())
+            }
+            .height(RailTransitChipHeight)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = vectorResource(Res.drawable.ic_bus),
+                contentDescription = stringResource(LineRes.string.line_rail_bus),
+                modifier = Modifier.size(11.dp)
+            )
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(
+                text = formatBusChipShortText(bus.plateOrFleetNo),
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
     }
 }
