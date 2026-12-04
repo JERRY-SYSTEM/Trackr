@@ -327,14 +327,19 @@ fun LineDetailScreen(
                 isRefreshing = state.isPullRefreshing,
                 onRefresh = { onEvent(LineDetailEvent.Refresh(fromPull = true)) },
                 state = pullState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding()),
+                // 和首页同一个写法：手势层铺满整屏，顶部留白交给内容和指示器自己让。
+                // 原来的 `.fillMaxSize().padding(top = ...)` 让手势区比列表小一圈，顶栏那一段拉不动；
+                // 更关键的是指示器只写了 align(TopCenter)——Scaffold 的内容区从屏幕顶部铺起、
+                // 顶栏盖在上面，指示器一直藏在顶栏背后。M3 的下拉一旦过阈值就不再跟手，
+                // 看不到指示器就会觉得「拉到一半就拉不动了」。
+                modifier = Modifier.fillMaxSize(),
                 indicator = {
                     TrackrPullToRefreshIndicator(
                         state = pullState,
                         isRefreshing = state.isPullRefreshing,
-                        modifier = Modifier.align(Alignment.TopCenter),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = innerPadding.calculateTopPadding()),
                     )
                 }
             ) {
@@ -348,13 +353,19 @@ fun LineDetailScreen(
                     val cardMaxHeight = viewportHeight * 0.6f
                     // 横排没有可上下滚的列表；加一层纵向滚动，下拉刷新才收得到手势，
                     // 主卡展开后超过一屏也能滚下去看走向条
+                    // 顶部留白从 PullToRefreshBox 挪到这里：不能靠外层 padding 缩手势层（顶栏那一段就拉不动了）
+                    val topInset = innerPadding.calculateTopPadding()
+                    // 横排没有可上下滚的列表；加一层纵向滚动，下拉刷新才收得到手势，
+                    // 主卡展开后超过一屏也能滚下去看走向条
                     val contentModifier = if (isHorizontalRail) {
                         Modifier
                             .fillMaxSize()
                             .verticalScroll(pageScrollState)
-                            .padding(bottom = innerPadding.calculateBottomPadding())
+                            .padding(top = topInset, bottom = innerPadding.calculateBottomPadding())
                     } else {
-                        Modifier.fillMaxSize()
+                        Modifier
+                            .fillMaxSize()
+                            .padding(top = topInset)
                     }
                     Column(modifier = contentModifier) {
                         // 横排要算横条还有多少剩余空间，先量出方向头 + 主卡的高度

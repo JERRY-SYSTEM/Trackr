@@ -173,10 +173,16 @@ fun StopDetailScreen(
                 state = pullState,
                 modifier = Modifier.fillMaxSize(),
                 indicator = {
+                    // 和首页一样把指示器让到顶栏下面。
+                    // 原来只写了 align(TopCenter)：Scaffold 的内容区是从屏幕顶部开始铺的，
+                    // 顶栏盖在上面——指示器一直藏在顶栏背后。于是下拉时看不到任何反馈，
+                    // 拉过阈值之后列表不再跟手、指示器又看不见，手感就是「拉到一半拉不下来了」。
                     TrackrPullToRefreshIndicator(
                         state = pullState,
                         isRefreshing = state.isPullRefreshing,
-                        modifier = Modifier.align(Alignment.TopCenter),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = innerPadding.calculateTopPadding()),
                     )
                 }
             ) {
