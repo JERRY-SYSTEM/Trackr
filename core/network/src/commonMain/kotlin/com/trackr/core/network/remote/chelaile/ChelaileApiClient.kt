@@ -881,38 +881,41 @@ class ChelaileApiClient(
             val etaSecs = etaPair?.first ?: -1
             val recommTip = etaPair?.second
 
-            // 到达判定：目标就是本站、且到站时间已经到 0（或上游明说「已到站」）才算停靠；
-            // 剩下 1..45 秒是「即将进站」，交给 ArrivalRules.isBusApproachingStop 判，
-            // 以前 0..20 秒一律算到站，和掌上公交「小于1分钟」的说法不一致
-            val isArrivedAtTarget = targetOrder != null && bOrder == targetOrder &&
-                (etaSecs == 0 || recommTip?.contains("已到站") == true)
-            val prevStop = stopsList.find { it.order == bOrder - 1 }
-            val targetStop = stopsList.find { it.order == bOrder }
-
-            // 车是不是**已经越过自己那一站的站台**：沿线路算有符号距离，和「当前选中哪一站」无关。
+            // 到站只认几何：车越过**自己那一站**（`LiveBus.order` 对应的站）的站台。
             //
-            // 上面那个 isArrivedAtTarget 依赖 targetOrder，于是走向条上除了当前选中站，
-            // 别的站永远显示「还没到」——车实际停在 B 站、你选中 A 站时，箭头和车牌都还挂在
-            // B 站之前的那一段上，只有把高亮切到 B 站才「到站」。
+            // 不掺任何依赖「当前选中哪一站」的信号。以前这里有两条：
+            //   1. `bOrder == targetOrder && etaSecs == 0`：travelTime 是**相对候车站**的预测，
+            //      只在 `order == targetOrder` 时上游才给，所以这条天然随选中站变——
+            //      同一辆车选中 A 站判「没到」、切到 B 站判「到了」，用户实测到的就是这个（185 起里 5 起）。
+            //   2. `recommTip.contains("已到站")`：这是**到候车站**的提示文字，同样随选中站变。
+            // 而且 `travelTime == 0` 只表示「不到 1 分钟」，不等于越过站台：
+            // 实测 8 例 travelTime=0 里有 2 例车还在站前 196 米。
+            //
+            // 反过来「越过站台」也不依赖 travelTime：实测 150 辆几何上已越站的车，只有 6 辆 travelTime 是 0。
             //
             // 判据必须带方向：车来了的 order 是**车正开往的站**（实测 269/309），
-            // 车在站前 40 米和站后 40 米到站台的直线距离一样，用半径判就会在车还在路上时就报「到站」。
+            // 站前 40 米和站后 40 米到站台的直线距离一样，用半径判会在车还在路上时就报「到站」。
             // 沿线路投影算「越过站台多少米」，站前是负数、站后才是正数，方向就分开了。
-            // 坐标缺失或车明显不在这条线上时 metersPastStop 返回 null，保留上游标志，不猜。
+            // 坐标缺失或车明显不在这条线上（metersPastStop 返回 null）时，退回上游的 state 标志——
+            // 那是车辆自身的状态，不随选中站变。
+            val prevStop = stopsList.find { it.order == bOrder - 1 }
+            val ownStop = stopsList.find { it.order == bOrder }
             val pastOwnStop = ArrivalRules.metersPastStop(
                 bus = LiveBus(busId = bId, plateOrFleetNo = plate, order = bOrder, wgsLat = bLat, wgsLng = bLng),
-                stop = targetStop,
+                stop = ownStop,
                 previous = prevStop
             )
-            val stoppedAtOwnStop = pastOwnStop != null && pastOwnStop >= -ArrivalRules.STOPPED_PAST_STOP_METERS
-            val isArrived = isArrivedAtTarget || stoppedAtOwnStop
+            val isArrived = when {
+                pastOwnStop != null -> pastOwnStop >= -ArrivalRules.STOPPED_PAST_STOP_METERS
+                else -> b.optInt("state", 0) == 1
+            }
 
             val segmentProgress = RouteProjectionMath.computeSegmentProgress(
                 busLat = bLat,
                 busLng = bLng,
                 isArrived = isArrived,
                 prevStop = prevStop,
-                targetStop = targetStop
+                targetStop = ownStop
             )
 
             // distanceToWaitStn = 车辆到候车站（targetOrder）的距离：
@@ -941,7 +944,7 @@ class ChelaileApiClient(
                     capacityLevel = b.optInt("capacity", 0),
                     distanceToTargetMeters = distanceToWait,
                     etaSeconds = etaSecs,
-                    expectedArrivalTimeText = recommTip ?: (if (etaSecs > 0) RouteProjectionMath.formatEtaText(etaSecs, isArrivedAtTarget) else null),
+                    expectedArrivalTimeText = recommTip ?: (if (etaSecs > 0) RouteProjectionMath.formatEtaText(etaSecs, isArrived) else null),
                     nextStopName = nextStopName
                 )
             )

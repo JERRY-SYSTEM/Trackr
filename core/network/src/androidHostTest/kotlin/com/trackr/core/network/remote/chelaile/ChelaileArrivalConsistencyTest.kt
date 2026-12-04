@@ -68,11 +68,15 @@ class ChelaileArrivalConsistencyTest {
         return """**YGKJ{"jsonr":{"status":"0","data":{"encryptResult":"$b64"}}}"""
     }
 
-    private fun client(lineDetail: String, busDetail: String = """{"buses":[]}""") = ChelaileApiClient(
+    private fun client(
+        lineDetail: String,
+        busDetail: String = """{"buses":[]}""",
+        busDetailJson: String? = null
+    ) = ChelaileApiClient(
         mockHttpClient { request ->
             val body = when {
                 request.encodedPath.endsWith("line!encryptedLineDetail.action") -> envelope(lineDetail)
-                request.encodedPath.endsWith("line!encryptedBusDetail.action") -> envelope(busDetail)
+                request.encodedPath.endsWith("line!encryptedBusDetail.action") -> envelope(busDetailJson ?: busDetail)
                 request.encodedPath.endsWith("stop!encryptedPhyStnDetail.action") -> envelope(stopDetailJson)
                 else -> error("unexpected ${request.url}")
             }
@@ -153,6 +157,50 @@ class ChelaileArrivalConsistencyTest {
         ).getLineDetail("034", "L1", targetOrder = 2)
 
         assertTrue(detail.buses.single().isArrived, "车已经越过 5 号站站台")
+    }
+
+    @Test
+    fun arrivalState_doesNotDependOnSelectedStop() = runBlocking {
+        // 同一辆车、同一份实时数据，只换「当前选中哪一站」，到站与否必须一致。
+        // 实测用户报的就是这条被破坏：选中 A 站判「没到」、切到 B 站判「到了」，来回切结果都跟着选中站变。
+        // 根因是 isArrived 里掺了 `bOrder == targetOrder && etaSecs == 0`——
+        // travelTime 是相对**候车站**的预测，只在订单等于候车站时才由上游给出，天生随选中站变。
+        // 官方 App 在选中 B 站时是对的：车确实越过了 B 的站台，就该说出来。
+        val busAt5 = busJson("bus-at-5", 5, stopLat, stopLng(5), "沪A00006")
+        val target2 = client(lineDetailJson(2, "[$busAt5]")).getLineDetail("034", "L1", targetOrder = 2)
+        val target5 = client(lineDetailJson(5, "[$busAt5]")).getLineDetail("034", "L1", targetOrder = 5)
+
+        // 选中 2 站时的线路数据里，这辆车已经停在自己那一站（5 站）上
+        assertTrue(target2.buses.single().isArrived, "选中 2 站时，停在 5 站的那辆车也是「到站」状态")
+        assertTrue(target5.buses.single().isArrived, "选中 5 站时同理")
+        // 关键：同一辆车在两次查询里的到站状态必须一样（这是用户报的「来回切结果跟着变」）
+        assertEquals(
+            target2.buses.single().isArrived,
+            target5.buses.single().isArrived,
+            "同一辆车、同一份数据，不该因为选中站不同而改变到站判定"
+        )
+        // 选 5 站时主卡是「到站了」；选 2 站时这辆车还没开到 2 站，主卡不能说它到站
+        assertTrue(ArrivalText.stateFor(5, target5.buses) is ArrivalState.Arriving)
+        assertFalse(
+            ArrivalText.stateFor(2, target2.buses) is ArrivalState.Arriving,
+            "车在 5 站，选 2 站时主卡不能显示「到站了」"
+        )
+    }
+
+    @Test
+    fun busBeforeStop_isNotArrivedJustBecauseEtaIsZero() = runBlocking {
+        // travelTime == 0 只表示「不到 1 分钟」，不等于越过站台（实测有站前 196 米仍给 0 的样本）。
+        // 以前 `bOrder == targetOrder && etaSecs == 0` 会把它判成到站，于是车还没进站就显示「到站了」。
+        val beforeLng = stopLng(5) - 0.00042 // 约 40 米
+        val busJsonStr = busJson("bus-before", 5, stopLat, beforeLng, "沪A00007")
+        val detail = client(lineDetailJson(5, "[$busJsonStr]"), busDetailJson =
+            """{"buses":[{"busId":"bus-before","travels":[{"travelTime":0}]}]}""")
+            .getLineDetail("034", "L1", targetOrder = 5)
+
+        assertFalse(
+            detail.buses.single().isArrived,
+            "车还在 5 站站前 40 米，上游给了 travelTime=0，但没越过站台，不能算到站"
+        )
     }
 
     // ---------------------------------------------------------------- 2. 站点接口的占位车
