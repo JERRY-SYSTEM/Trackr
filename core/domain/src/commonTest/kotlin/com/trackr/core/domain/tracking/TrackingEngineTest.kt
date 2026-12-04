@@ -3053,6 +3053,74 @@ class TrackingEngineTest {
     }
 
     @Test
+    fun watch_candidateBusLeavesStop_stopsSayingArrived() {
+        // 325 到站、人在站台：进待确认，首页卡这时写「到站了，快上车」
+        val pending = reduceWatch(
+            watchBegin(l325),
+            stopPoll("L1" to listOf(stopBus("a", order = 5, arrived = true))),
+            locationEnabled = true,
+            fix = userFix(10)
+        ).session
+        assertEquals("a", pending.watchedLines.single().candidateBusId)
+        assertTrue(pending.watchedLines.single().isArrived)
+
+        // 下一轮：这辆车已经开出本站（站序 5 → 6），后面还有一辆。
+        // 这一轮没拿到新定位，待确认不会立刻结束——但显示要跟着数据走，
+        // 不能一直挂着「到站了，快上车」（线路页这时已经显示它开走了）。
+        val left = reduceWatch(
+            pending,
+            linePoll(
+                "L1" to listOf(
+                    lineBus("a", order = 6, metersNorth = 150, progress = 0.3f),
+                    lineBus("b", order = 3, metersNorth = -600, progress = 0.5f)
+                )
+            ),
+            locationEnabled = true,
+            fix = null,
+            now = NOW_MILLIS + 15_000,
+            elapsedMillis = ELAPSED_NOW + 15_000
+        ).session
+
+        val line = left.watchedLines.single()
+        // 待确认还在：那辆车可能还能判出「你上了车」
+        assertEquals("a", line.candidateBusId)
+        // 但显示已经换成这条线的下一班
+        assertFalse(line.isArrived, "车都开走了，别的页面不能还写「到站了，快上车」")
+        assertEquals("b", line.busId)
+        assertEquals(2, line.stopsRemaining)
+    }
+
+    @Test
+    fun watch_candidateBusStillAtStop_keepsSayingArrived() {
+        val pending = reduceWatch(
+            watchBegin(l325),
+            stopPoll("L1" to listOf(stopBus("a", order = 5, arrived = true))),
+            locationEnabled = true,
+            fix = userFix(10)
+        ).session
+
+        // 车还在站上（站序没变），待确认期间的「到站了」要留着
+        val still = reduceWatch(
+            pending,
+            linePoll(
+                "L1" to listOf(
+                    lineBus("a", order = 5, metersNorth = 5, progress = 1f, arrived = true),
+                    lineBus("b", order = 3, metersNorth = -600, progress = 0.5f)
+                )
+            ),
+            locationEnabled = true,
+            fix = null,
+            now = NOW_MILLIS + 15_000,
+            elapsedMillis = ELAPSED_NOW + 15_000
+        ).session
+
+        val line = still.watchedLines.single()
+        assertEquals("a", line.busId)
+        assertTrue(line.isArrived)
+        assertEquals(0, line.stopsRemaining)
+    }
+
+    @Test
     fun watch_tenLines_waitingStillOneStopRequest() {
         val lines = (1..10).map { watchLine("L$it", "${it}路") }
         val session = watchBegin(*lines.toTypedArray())

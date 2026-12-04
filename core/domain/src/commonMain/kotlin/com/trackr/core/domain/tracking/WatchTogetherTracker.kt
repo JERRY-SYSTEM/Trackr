@@ -402,20 +402,64 @@ internal object WatchTogetherTracker {
         return line
     }
 
-    /** 正在确认的车：显示为到站了（车可能已开出站，站点接口不再给它，这里用线路接口给的位置） */
-    private fun atStop(wl: WatchedLine, bus: LiveBus?, busId: String, lp: LinePoll): WatchedLine = wl.copy(
-        busId = busId,
-        plate = bus?.friendlyPlate ?: wl.plate,
-        busOrder = bus?.order ?: wl.busOrder,
-        busProgress = bus?.segmentProgress ?: wl.busProgress,
-        stopsRemaining = 0,
-        etaSeconds = bus?.etaSeconds ?: -1,
-        isArrived = true,
-        // 明确「在站上」了，就不再是「即将进站」
-        isImminent = false,
-        hasData = true,
-        statusText = lp.statusText
-    )
+    /**
+     * 正在确认的车：显示为「到站了」——**只在车确实还停在站上的时候**。
+     *
+     * 车已经开走（站序往后走了，或这一轮数据里已经没有它）就不再这么写，显示退回这条线的下一班。
+     * 线路页这时候已经显示它开走了，首页卡 / 站点页还挂着「到站了，快上车」就是两边不一致
+     * （以前一直挂到待确认 5 分钟超时，用户看到的就是「线路页说车走了，别的页面说快上车」）。
+     *
+     * 待确认本身不取消：那辆车可能还能判出「你上了车」，只是显示跟着数据走。
+     */
+    private fun atStop(wl: WatchedLine, bus: LiveBus?, busId: String, lp: LinePoll): WatchedLine {
+        if (bus == null || bus.order > wl.line.stopOrder) return leftBoardStop(wl, busId, lp)
+        return wl.copy(
+            busId = busId,
+            plate = bus.friendlyPlate,
+            busOrder = bus.order,
+            busProgress = bus.segmentProgress,
+            stopsRemaining = 0,
+            etaSeconds = bus.etaSeconds,
+            isArrived = true,
+            // 明确「在站上」了，就不再是「即将进站」
+            isImminent = false,
+            hasData = true,
+            statusText = lp.statusText
+        )
+    }
+
+    /** 待确认的那辆车已经开走：显示换成这条线的下一班（候选车本身留着，判上车还要用） */
+    private fun leftBoardStop(wl: WatchedLine, candidateId: String, lp: LinePoll): WatchedLine {
+        val a = wl.line.stopOrder
+        val next = lp.buses
+            .filter { it.busId != candidateId && it.order <= a }
+            .maxByOrNull { it.order.toFloat() + it.segmentProgress }
+            ?: return wl.copy(
+                busId = null,
+                plate = "",
+                busOrder = 0,
+                busProgress = 0f,
+                stopsRemaining = -1,
+                etaSeconds = -1,
+                isArrived = false,
+                isImminent = false,
+                hasData = true,
+                statusText = lp.statusText
+            )
+        val arrived = ArrivalRules.isBusArrivedAtOrder(a, next)
+        return wl.copy(
+            busId = next.busId,
+            plate = next.friendlyPlate,
+            busOrder = next.order,
+            busProgress = next.segmentProgress,
+            stopsRemaining = (a - next.order).coerceAtLeast(0),
+            etaSeconds = next.etaSeconds,
+            isArrived = arrived,
+            isImminent = arrived && !ArrivalRules.isBusStoppedAtOrder(a, next),
+            hasData = true,
+            statusText = lp.statusText
+        )
+    }
 
     private fun clearCandidate(wl: WatchedLine): WatchedLine = wl.copy(
         candidateBusId = null,

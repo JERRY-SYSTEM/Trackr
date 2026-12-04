@@ -67,6 +67,14 @@ class ChelaileApiClient(
          */
         private const val CHELAILE_SKIPPED_ORDER = 999
 
+        /**
+         * 车离自己那一站的站台坐标不超过这么多米，就算「停靠在本站」。
+         *
+         * 实测停靠中的车离站 3–52 米，离站 125 米（站间进度 0.93）的车确实还没进站；
+         * 公交站台本身长约 30–40 米，GPS 抖动 ±15 米，60 米两头都留得住。
+         */
+        private const val STOPPED_AT_STOP_METERS = 60
+
         val DEFAULT_PARAMS = mapOf(
             "s" to "h5",
             "wxs" to "wx_app",
@@ -663,13 +671,21 @@ class ChelaileApiClient(
                 else -> 0
             }
 
-            // value = 0（还剩 0 站）只说明车进了最后一站区间，**不等于**已经停靠：
-            // - state == 1：上游明确的「已到站」
-            // - 没有这个标志时，只有「到站时间 0 秒」或「距站 50 米内」才算停靠
-            // - 还剩 1..45 秒的是「即将进站」（ArrivalRules.isBusApproachingStop），
-            //   以前 0..20 秒直接算到站，和掌上公交「小于1分钟」的说法对不上
+            // 车停在候车站上，三种形态都算：
+            // 1. state == 1：上游明确的「已到站」
+            // 2. 距站 ≤ 50 米：上游对「已经停在站上、没什么可预测」的车只回一条占位记录
+            //    （value / travelTime 全是 -1，distanceToDest 给 0）。以前这条被当成
+            //    「停在站上、但没有到站时间」的车，首页和站点页就写「下一站 · 暂无到站时间」，
+            //    而线路接口对同一辆车写的是「到站了」——实测这种车在线路接口里 isArrived 为 true。
+            // 3. 还剩 0 站 + 到站时间 0 秒
+            //
+            // 只剩 0 站本身不算到站：有预测的时候 0 站只表示车进了最后一站区间
+            // （实测有 302 米 / 58 秒的样本）。剩下 1..45 秒是「即将进站」，
+            // 交给 ArrivalRules.isBusApproachingStop 判，以前 0..20 秒一律算到站，
+            // 和掌上公交「小于1分钟」的说法不一致。
             val isArrived = state == 1 ||
-                (stopsAway == 0 && (travelTime == 0 || (distanceToDest != null && distanceToDest <= 50)))
+                (distanceToDest != null && distanceToDest <= 50) ||
+                (stopsAway == 0 && travelTime == 0)
 
             liveBuses.add(
                 LiveBus(
@@ -879,10 +895,29 @@ class ChelaileApiClient(
             val prevStop = stopsList.find { it.order == bOrder - 1 }
             val targetStop = stopsList.find { it.order == bOrder }
 
+            // 车是不是**停在自己这一站**：只看几何，和「当前选中哪一站」无关。
+            //
+            // 上面那个 isArrivedAtTarget 依赖 targetOrder，于是走向条上除了当前选中站，
+            // 别的站永远显示「还没到」——车实际停在 B 站、你选中 A 站时，箭头和车牌都还挂在
+            // B 站之前的那一段上，只有把高亮切到 B 站才「到站」。实测 254 条线里 113 辆车
+            // 已经停靠却判成没到，全是这个原因。
+            //
+            // 阈值 60 米：实测停靠时车离站 3–52 米，而离站 125 米（进度 0.93）的车确实还没进站。
+            // 站坐标缺失（0）时不猜，退回 isArrivedAtTarget。
+            val distanceToOwnStop = if (bOrder > 0 && bLat != 0.0 && bLng != 0.0 &&
+                targetStop != null && targetStop.wgsLat != 0.0 && targetStop.wgsLng != 0.0
+            ) {
+                RouteProjectionMath.calculateDistanceMeters(bLat, bLng, targetStop.wgsLat, targetStop.wgsLng)
+            } else {
+                null
+            }
+            val stoppedAtOwnStop = distanceToOwnStop != null && distanceToOwnStop <= STOPPED_AT_STOP_METERS
+            val isArrived = isArrivedAtTarget || stoppedAtOwnStop
+
             val segmentProgress = RouteProjectionMath.computeSegmentProgress(
                 busLat = bLat,
                 busLng = bLng,
-                isArrived = isArrivedAtTarget,
+                isArrived = isArrived,
                 prevStop = prevStop,
                 targetStop = targetStop
             )
@@ -906,7 +941,7 @@ class ChelaileApiClient(
                     plateOrFleetNo = plate,
                     order = bOrder,
                     segmentProgress = segmentProgress,
-                    isArrived = isArrivedAtTarget,
+                    isArrived = isArrived,
                     wgsLat = bLat,
                     wgsLng = bLng,
                     speedKmh = bSpeed,
