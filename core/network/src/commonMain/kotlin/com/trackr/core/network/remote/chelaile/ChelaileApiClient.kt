@@ -510,7 +510,11 @@ class ChelaileApiClient(
                     namesakeStId = s.optString("namesakeStId").takeIf { it.isNotBlank() },
                     isSubway = s.optInt("isSubway", 0) == 1,
                     lines = lineStatuses,
-                    subwayLineNames = subwayNames
+                    subwayLineNames = subwayNames,
+                    // 同名站台数上游直接给了 `namesakeStSize`。首页接口一个站名只回一条
+                    // （西藏中路 namesakeStSize=2，nearSts 里也只有一条），靠数返回条数永远数成 1，
+                    // 以前因此只有「顺手补全过」的那些站才有「N 个同名站台」
+                    platformCount = s.optInt("namesakeStSize", 1).coerceAtLeast(1)
                 )
             )
         }

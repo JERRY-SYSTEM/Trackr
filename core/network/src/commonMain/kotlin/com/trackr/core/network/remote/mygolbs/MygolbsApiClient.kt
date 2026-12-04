@@ -104,22 +104,34 @@ class MygolbsApiClient(
         const val TIMETABLE_TTL_MS = 30_000L
 
         /**
-         * 同一个物理站台在 CMD=103 站表里的坐标偏差上限。
-         * 实测同一站台各线给的坐标完全一致，对向站台相距 100 米以上，60 米足够分开了。
+         * 同一个物理站台在 CMD=103 站表里的坐标偏差上限（单链聚类半径）。
+         *
+         * 实测同一条线不同方向给同一个站台的坐标**完全一致**，所以这里只容忍个位数的抖动，不能取大：
+         * 厦门「石亭路口站」的两个对向站台只隔 **50.9 米**（15 条线的坐标聚在 A 点、11 条聚在 B 点），
+         * 原来取 60 米会把它们并成一个站台 —— 首页不写「2 个同名站台」，站点页也没有「换向」。
          */
-        const val PLATFORM_CLUSTER_RADIUS_METERS = 60.0
+        const val PLATFORM_CLUSTER_RADIUS_METERS = 25.0
 
         /**
-         * 某条线某方向的站点坐标离站台超过这个距离，就认为它停的是**对面**那个站台。
-         * 取 120 米：实测跨侧线路的偏差在 150 米上下，同侧偏差基本为 0，留足余量避免误杀。
+         * 判断「这条线停在这个站台」时的并列误差。
+         *
+         * 现在按「离哪个站台最近就归哪个」判，不再用固定半径：两个站台只隔 50 米时，
+         * 任何固定半径（以前是 120 米）都会把两侧的线都算给两边，拆出来的两个站台内容一模一样，
+         * 点了「换向」看着没反应。
          */
-        const val PLATFORM_MATCH_RADIUS_METERS = 120.0
+        const val PLATFORM_MATCH_TOLERANCE_METERS = 8.0
 
         /** 探测站台坐标时最多看几条线的上下行（每条线两次 CMD=103，都是线路详情共用的 12 小时缓存） */
         const val PLATFORM_PROBE_LINES = 4
 
-        /** 采样到这个条数就认为探测结果可用，站点页不再重探（首页只采 2 条） */
-        const val PLATFORM_PROBE_MIN_LINES = 2
+        /**
+         * 聚不出第二个站台时一次再加采样几条线。
+         *
+         * 首页只采 2 条线起步（首屏不能被站表拖慢）；但这 2 条恰好都只走一个方向时
+         * （厦门「市政府站」抽到的 955 路快线、842 路都只有下行）会误判成单站台，
+         * 所以还要能继续加到 [PLATFORM_PROBE_LINES] 条。
+         */
+        const val PLATFORM_PROBE_STEP_LINES = 2
 
         /**
          * 首页附近站探站台数时只采样几条线。
@@ -656,7 +668,7 @@ class MygolbsApiClient(
             } ?: return@mapIndexedNotNull null
 
             // 上游的线路集合是整站并集，会带上只停对向站台的车：按站表坐标剔掉
-            val kept = stop.lines.filter { lineBelongsHere(it, normalizedCity, cleanStation, coord) }
+            val kept = stop.lines.filter { lineBelongsHere(it, normalizedCity, cleanStation, coord, platforms) }
             if (kept.isEmpty()) return@mapIndexedNotNull null
             stop.copy(
                 physicalStId = MygolbsIds.platformId(normalizedCity, cleanStation, index + 1),
@@ -697,7 +709,9 @@ class MygolbsApiClient(
      * 站表走 [routeStaticCache]（12 小时，和线路详情共用），正常情况不会再打网络。
      *
      * 结果进 [platformCoordsCache]：首页算「N 个同名站台」和站点页拆站台共用同一份。
-     * 首页只采样 2 条线，站点页要 4 条；缓存里采样数不够时补探一次（补的只是新增那几条线的站表）。
+     *
+     * @param probeLines 至少要采样几条线：首页 2 条起步（首屏不能被站表拖慢），站点页 4 条。
+     *   聚不出第二个站台时会继续加采样，见 [PlatformProbe.sampledLines]。
      */
     private suspend fun discoverPlatformCoords(
         normalizedCity: String,
@@ -706,32 +720,50 @@ class MygolbsApiClient(
         probeLines: Int = PLATFORM_PROBE_LINES
     ): List<PlatformCoord> {
         val key = "$normalizedCity|$cleanStation"
-        platformCoordsCache.getCached(key)?.let { cached ->
-            // 采样到 2 条线（或更多）就够用了：一条线的上下行本来就会给出对向两个站台，
-            // 站点页不必为了「4 条」再把首页已经探过的结果重探一遍——那正是点进来卡一下的来源
-            if (cached.probeLines >= minOf(probeLines, PLATFORM_PROBE_MIN_LINES)) return cached.coords
-        }
         val refs = base.lines
             .mapNotNull { MygolbsIds.parseLineId(it.line.lineId) }
             .distinctBy { it.lineName }
-            .take(probeLines)
-        if (refs.isEmpty()) return platformCoordsCache.getCached(key)?.coords.orEmpty()
+        val wanted = minOf(probeLines, refs.size)
+        val cached = platformCoordsCache.getCached(key)
+        // 已经拆出两个站台就是结论，再采也只会更细；采样条数够了也不用再探
+        if (cached != null && (cached.coords.size >= 2 || cached.sampledLines >= wanted)) return cached.coords
+        if (refs.isEmpty()) return cached?.coords.orEmpty()
+
+        // 缓存里的结论不够用（首页只采了 2 条线，站点页要 4 条）：必须先作废再探。
+        // 直接调 platformCoordsCache.get(key) 的话，它内部会先命中那份未过期的旧值直接返回，
+        // 传进去的 loader 根本不会执行 —— 「采样数不够就补探」以前就是这样一直没生效的。
+        if (cached != null) platformCoordsCache.invalidate(key)
 
         return platformCoordsCache.get(key) {
-            // 各线各方向并行查站表：串行时一个站要 6~8 次往返，点进详情页会明显卡一下
-            val coords = coroutineScope {
-                refs.flatMap { ref ->
-                    UP_DOWN_CODES.map { direction ->
-                        async { stationCoordOf(normalizedCity, ref, direction, cleanStation) }
-                    }
-                }.awaitAll().filterNotNull()
+            var count = wanted.coerceAtLeast(1)
+            val maxCount = minOf(refs.size, PLATFORM_PROBE_LINES)
+            var clusters = clusterPlatformCoords(probePlatformCoords(normalizedCity, refs.take(count), cleanStation))
+            // 一条线的上下行本来就会给出对向两个站台；采到的线恰好都只走一个方向时
+            // （市政府站抽到的 955 路快线、842 路都只有下行）才会退化成 1 个，继续加采样。
+            // 判据是**聚出来的站台数**，不是采到的坐标条数——同侧几条线的坐标会落在同一个簇里。
+            while (clusters.size < 2 && count < maxCount) {
+                count = minOf(maxCount, count + PLATFORM_PROBE_STEP_LINES)
+                clusters = clusterPlatformCoords(probePlatformCoords(normalizedCity, refs.take(count), cleanStation))
             }
-            PlatformProbe(probeLines, clusterPlatformCoords(coords))
+            PlatformProbe(sampledLines = count, coords = clusters)
         }.coords
     }
 
-    /** 站台坐标探测结果；[probeLines] 是这次采样了几条线，采样更多的结果更可信 */
-    private data class PlatformProbe(val probeLines: Int, val coords: List<PlatformCoord>)
+    /** 这些线各方向的站表坐标，并行查（串行时一个站要 6~8 次往返，点进详情页会明显卡一下） */
+    private suspend fun probePlatformCoords(
+        normalizedCity: String,
+        refs: List<MygolbsIds.LineRef>,
+        cleanStation: String
+    ): List<PlatformCoord> = coroutineScope {
+        refs.flatMap { ref ->
+            UP_DOWN_CODES.map { direction ->
+                async { stationCoordOf(normalizedCity, ref, direction, cleanStation) }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
+    /** 站台坐标探测结果；[sampledLines] 是这次真正采样了几条线，采样更多的结果更可信 */
+    private data class PlatformProbe(val sampledLines: Int, val coords: List<PlatformCoord>)
 
     /** 这条线这个方向的站表里，[cleanStation] 那一站的坐标 */
     private suspend fun stationCoordOf(
@@ -785,16 +817,23 @@ class MygolbsApiClient(
             .sortedWith(compareBy({ it.lat }, { it.lng }))
     }
 
-    /** 这条线这个方向是不是真的停在这个站台上；站表里查不到就不下结论（保留） */
+    /**
+     * 这条线这个方向是不是真的停在这个站台上；站表里查不到就不下结论（保留）。
+     *
+     * 按「离哪个站台最近就归哪个」判，不用固定半径：对向站台的距离从 50 米（石亭路口站）
+     * 到 200 米（七星路口站）都有，任何固定半径不是漏判就是误判。
+     */
     private suspend fun lineBelongsHere(
         status: NearbyStopLineStatus,
         normalizedCity: String,
         cleanStation: String,
-        coord: PlatformCoord
+        coord: PlatformCoord,
+        allCoords: List<PlatformCoord>
     ): Boolean {
         val ref = MygolbsIds.parseLineId(status.line.lineId) ?: return true
         val own = stationCoordOf(normalizedCity, ref, ref.direction, cleanStation) ?: return true
-        return distanceBetween(own, coord) <= PLATFORM_MATCH_RADIUS_METERS
+        val nearest = allCoords.minOf { distanceBetween(own, it) }
+        return distanceBetween(own, coord) <= nearest + PLATFORM_MATCH_TOLERANCE_METERS
     }
 
     private fun distanceBetween(a: PlatformCoord, b: PlatformCoord): Double =

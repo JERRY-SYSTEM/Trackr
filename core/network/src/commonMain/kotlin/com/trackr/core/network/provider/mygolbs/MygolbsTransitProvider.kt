@@ -89,9 +89,8 @@ class MygolbsTransitProvider(
         limit: Int
     ): List<NearbyStop> {
         // 掌上公交按站名查站，一个站名把上下行混在一起、没有站台 id。
-        // 首页要一次查十几个站，按站台拆开得给每个站补查好几条线的站表，代价不成比例，
-        // 所以这里不写 platformCount：首页不显示「N 个同名站台」。
-        // 站台级的拆分放在站点详情页（那里本来就要加载站表，见 MygolbsApiClient.getStopPlatforms）。
+        // 「N 个同名站台」由客户端按 CMD=103 站表的坐标聚类算（见 MygolbsApiClient.getNearbyStops），
+        // 首页和站点页共用同一份探测结果，站点页的「换向」用的也是它。
         return mygolbsClient.getNearbyStops(city.cityName, wgsLat, wgsLng, limit)
     }
 

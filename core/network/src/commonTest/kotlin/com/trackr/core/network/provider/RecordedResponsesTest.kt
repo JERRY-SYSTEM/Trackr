@@ -59,6 +59,9 @@ class RecordedResponsesTest {
         assertEquals(2, first.lines.first().targetOrder)
         // 首页接口不给站点坐标，只给服务端算好的距离
         assertEquals(89, first.distanceMeters)
+        // 同名站台数上游直接给（西藏中路 namesakeStSize=2）。首页接口一个站名只回一条，
+        // 靠数返回条数只能数到 1，「离你最近的那个站」就永远不显示「2 个同名站台」
+        assertEquals(2, first.platformCount)
 
         // 发出去的请求：带小程序请求头和签名，GET 上不再带 Content-Type（Ktor 不允许，原来也没有请求体）
         val request = requests.single()

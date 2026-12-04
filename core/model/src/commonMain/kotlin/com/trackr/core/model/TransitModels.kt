@@ -316,7 +316,8 @@ data class NearbyStop(
     val subwayLineNames: List<String> = emptyList(),
     val source: DataSourceType = DataSourceType.CHELAILE,
     /**
-     * 同名站台数：这个站名下一共有几个站台（车来了按 physicalStId 数；掌上公交按方向算 1 或 2）。
+     * 同名站台数：这个站名下一共有几个站台。
+     * 车来了取上游的 `namesakeStSize`；掌上公交按 CMD=103 站表里同名站的坐标聚类数。
      * 首页卡片用它写「2 个同名站台」；站点页用它决定要不要画「换向」。1 = 只有一个，不写。
      */
     val platformCount: Int = 1

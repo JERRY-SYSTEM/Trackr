@@ -280,9 +280,11 @@ class ChelaileTransitProvider(
     }
 
     /**
-     * 补上「同名站台数」：附近站接口按站名去重，但同一站名下的几个物理站台
-     * （`physicalStId` 不同、`namesakeStId` 相同）会一起回来，数一数就知道有几个。
-     * 已经在别处数到更大的值（站点详情补全时）就保留大的那个。
+     * 补上「同名站台数」。
+     *
+     * 主口径是接口自带的 `namesakeStSize`（见 [com.trackr.core.network.remote.chelaile.ChelaileApiClient.getNearbyStops]），
+     * 这里只是它缺失时的兜底：附近站接口一个站名只回一条，所以按 `namesakeStId` 分组数条数
+     * 通常只能数到 1，**不能拿它覆盖上游给的更大的值**（已在别处数到更大的就保留大的那个）。
      */
     private fun withPlatformCounts(stops: List<NearbyStop>): List<NearbyStop> {
         if (stops.isEmpty()) return stops
