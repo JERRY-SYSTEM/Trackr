@@ -1,5 +1,6 @@
 package com.trackr.core.network.remote.chelaile
 
+import com.trackr.core.domain.arrival.ArrivalRules
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.domain.platform.MonotonicClock
 import com.trackr.core.domain.platform.ProcessMonotonicClock
@@ -67,13 +68,6 @@ class ChelaileApiClient(
          */
         private const val CHELAILE_SKIPPED_ORDER = 999
 
-        /**
-         * 车离自己那一站的站台坐标不超过这么多米，就算「停靠在本站」。
-         *
-         * 实测停靠中的车离站 3–52 米，离站 125 米（站间进度 0.93）的车确实还没进站；
-         * 公交站台本身长约 30–40 米，GPS 抖动 ±15 米，60 米两头都留得住。
-         */
-        private const val STOPPED_AT_STOP_METERS = 60
 
         val DEFAULT_PARAMS = mapOf(
             "s" to "h5",
@@ -895,23 +889,22 @@ class ChelaileApiClient(
             val prevStop = stopsList.find { it.order == bOrder - 1 }
             val targetStop = stopsList.find { it.order == bOrder }
 
-            // 车是不是**停在自己这一站**：只看几何，和「当前选中哪一站」无关。
+            // 车是不是**已经越过自己那一站的站台**：沿线路算有符号距离，和「当前选中哪一站」无关。
             //
             // 上面那个 isArrivedAtTarget 依赖 targetOrder，于是走向条上除了当前选中站，
             // 别的站永远显示「还没到」——车实际停在 B 站、你选中 A 站时，箭头和车牌都还挂在
-            // B 站之前的那一段上，只有把高亮切到 B 站才「到站」。实测 254 条线里 113 辆车
-            // 已经停靠却判成没到，全是这个原因。
+            // B 站之前的那一段上，只有把高亮切到 B 站才「到站」。
             //
-            // 阈值 60 米：实测停靠时车离站 3–52 米，而离站 125 米（进度 0.93）的车确实还没进站。
-            // 站坐标缺失（0）时不猜，退回 isArrivedAtTarget。
-            val distanceToOwnStop = if (bOrder > 0 && bLat != 0.0 && bLng != 0.0 &&
-                targetStop != null && targetStop.wgsLat != 0.0 && targetStop.wgsLng != 0.0
-            ) {
-                RouteProjectionMath.calculateDistanceMeters(bLat, bLng, targetStop.wgsLat, targetStop.wgsLng)
-            } else {
-                null
-            }
-            val stoppedAtOwnStop = distanceToOwnStop != null && distanceToOwnStop <= STOPPED_AT_STOP_METERS
+            // 判据必须带方向：车来了的 order 是**车正开往的站**（实测 269/309），
+            // 车在站前 40 米和站后 40 米到站台的直线距离一样，用半径判就会在车还在路上时就报「到站」。
+            // 沿线路投影算「越过站台多少米」，站前是负数、站后才是正数，方向就分开了。
+            // 坐标缺失或车明显不在这条线上时 metersPastStop 返回 null，保留上游标志，不猜。
+            val pastOwnStop = ArrivalRules.metersPastStop(
+                bus = LiveBus(busId = bId, plateOrFleetNo = plate, order = bOrder, wgsLat = bLat, wgsLng = bLng),
+                stop = targetStop,
+                previous = prevStop
+            )
+            val stoppedAtOwnStop = pastOwnStop != null && pastOwnStop >= -ArrivalRules.STOPPED_PAST_STOP_METERS
             val isArrived = isArrivedAtTarget || stoppedAtOwnStop
 
             val segmentProgress = RouteProjectionMath.computeSegmentProgress(

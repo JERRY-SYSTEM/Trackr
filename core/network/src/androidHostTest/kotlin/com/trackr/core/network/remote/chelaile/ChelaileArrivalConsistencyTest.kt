@@ -126,6 +126,35 @@ class ChelaileArrivalConsistencyTest {
         assertFalse(detail.buses.single().isArrived, "离站约 67 米，还没进站")
     }
 
+    @Test
+    fun busJustBeforeItsOwnStop_isNotArrived() = runBlocking {
+        // 车在 5 号站**前面** 40 米，还没进站台。
+        // 到站台的直线距离 40 米——以前按「≤ 60 米」的半径判，这里会误报「到站了」，
+        // 用户实测到的就是这个：车还没到 B 站，线路图已经显示到站，切到 B 站才变回没到。
+        // 到站是「越过站台」，不是「靠近站台」，所以必须看方向。
+        val beforeLng = stopLng(5) - 0.00042  // 约 40 米
+        val detail = client(
+            lineDetailJson(targetOrder = 2, busesJson = "[${busJson("bus-before", 5, stopLat, beforeLng, "沪A00004")}]")
+        ).getLineDetail("034", "L1", targetOrder = 2)
+
+        val bus = detail.buses.single()
+        assertFalse(bus.isArrived, "车还在 5 号站站前 40 米，没有越过站台，不能算到站")
+        // 把 5 号站选作候车站时，说的是「在途」而不是「到站了」
+        val state = ArrivalText.stateForBus(5, bus)
+        assertTrue(state is ArrivalState.OnTheWay, "实际是 $state")
+    }
+
+    @Test
+    fun busJustAfterItsOwnStop_isArrived() = runBlocking {
+        // 车刚开过 5 号站站台 10 米：这才是「到过站」
+        val afterLng = stopLng(5) + 0.00011  // 约 10 米
+        val detail = client(
+            lineDetailJson(targetOrder = 2, busesJson = "[${busJson("bus-after", 5, stopLat, afterLng, "沪A00005")}]")
+        ).getLineDetail("034", "L1", targetOrder = 2)
+
+        assertTrue(detail.buses.single().isArrived, "车已经越过 5 号站站台")
+    }
+
     // ---------------------------------------------------------------- 2. 站点接口的占位车
 
     /** 站点接口：一条线，stnStates 是上游对「已停在站上」的车回的占位记录 */

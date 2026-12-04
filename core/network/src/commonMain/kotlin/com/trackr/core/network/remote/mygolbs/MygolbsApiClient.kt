@@ -1609,7 +1609,11 @@ class MygolbsApiClient(
             val bIndex = b.optInt("index", 0)
             val bOrder = bIndex + 1
             val statusType = b.optString("statusType")
-            val isArrived = (statusType == "0")
+            // statusType == "0" 是上游的「到站」标记，但它只说明车到了**它自己 index+1 那一站**，
+            // 不代表到了用户选中的站。这里补一层几何核对：车必须真的越过了自己那一站的站台。
+            // 实测两个信号一致：st=0 的 42 辆里 26 辆几何上正停在站台、其余在站前 100 米内；
+            // st=2 的 98 辆没有一辆越过站台。
+            val isArrivedByUpstream = (statusType == "0")
             // 车辆坐标与站序坐标必须在同一基准上算里程，统一换成 WGS-84
             val (bLat, bLng) = inboundLatLng(
                 b.optDouble("bus_lat", 0.0),
@@ -1621,6 +1625,18 @@ class MygolbsApiClient(
             val prevStop = stopsList.find { it.order == bOrder - 1 }
             val curTargetStop = stopsList.find { it.order == bOrder }
 
+            // 沿线路算「越过自己那一站的站台多少米」：负数 = 还没到，正数 = 已经开过去。
+            // 这是到站判定的几何依据，和「用户选中哪一站」无关，也和 statusType 无关——
+            // 两者只在判得出几何时互相印证，判不出（坐标缺失 / 车不在这条线上）时以上游标记为准。
+            val pastOwnStop = ArrivalRules.metersPastStop(
+                bus = LiveBus(busId = busNumber, plateOrFleetNo = busNumber, order = bOrder, wgsLat = bLat, wgsLng = bLng),
+                stop = curTargetStop,
+                previous = prevStop
+            )
+            val isArrived = when {
+                pastOwnStop != null -> pastOwnStop >= -ArrivalRules.STOPPED_PAST_STOP_METERS
+                else -> isArrivedByUpstream
+            }
             val segmentProgress = RouteProjectionMath.computeSegmentProgress(
                 busLat = bLat,
                 busLng = bLng,
