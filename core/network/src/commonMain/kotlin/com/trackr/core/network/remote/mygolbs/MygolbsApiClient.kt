@@ -106,11 +106,13 @@ class MygolbsApiClient(
         /**
          * 同一个物理站台在 CMD=103 站表里的坐标偏差上限（单链聚类半径）。
          *
-         * 实测同一条线不同方向给同一个站台的坐标**完全一致**，所以这里只容忍个位数的抖动，不能取大：
-         * 厦门「石亭路口站」的两个对向站台只隔 **50.9 米**（15 条线的坐标聚在 A 点、11 条聚在 B 点），
-         * 原来取 60 米会把它们并成一个站台 —— 首页不写「2 个同名站台」，站点页也没有「换向」。
+         * 实测同一条线不同方向给同一个站台的坐标**完全一致**（同一个坐标能重复出现十几次），
+         * 所以这里只需要容忍几米的抖动，绝不能取大 —— 对向站台可以贴得很近：
+         * 厦门「火车站（BRT）」11.5 米、「鸿山公园·元翔站点」15.6 米、「曾山站」17.3 米，
+         * 「石亭路口站」50.9 米。取 25 / 60 米都会把这些并成一个站台，
+         * 首页不写「N 个同名站台」、站点页也没有「换向」。
          */
-        const val PLATFORM_CLUSTER_RADIUS_METERS = 25.0
+        const val PLATFORM_CLUSTER_RADIUS_METERS = 8.0
 
         /**
          * 判断「这条线停在这个站台」时的并列误差。
@@ -121,15 +123,20 @@ class MygolbsApiClient(
          */
         const val PLATFORM_MATCH_TOLERANCE_METERS = 8.0
 
-        /** 探测站台坐标时最多看几条线的上下行（每条线两次 CMD=103，都是线路详情共用的 12 小时缓存） */
-        const val PLATFORM_PROBE_LINES = 4
+        /**
+         * 探测站台坐标时最多看几条线的上下行（每条线两次 CMD=103，都是线路详情共用的 12 小时缓存）。
+         *
+         * 一个站名底下可能有 3 个站台（厦门「火车站南广场站」：下行 1 个 + 上行 2 个，
+         * 上行那两个相距 34.7 米），只采 4 条线会漏掉第三个。
+         */
+        const val PLATFORM_PROBE_LINES = 6
 
         /**
-         * 聚不出第二个站台时一次再加采样几条线。
+         * 聚不出第二个站台、或站台数还在增加时，一次再加采样几条线。
          *
          * 首页只采 2 条线起步（首屏不能被站表拖慢）；但这 2 条恰好都只走一个方向时
-         * （厦门「市政府站」抽到的 955 路快线、842 路都只有下行）会误判成单站台，
-         * 所以还要能继续加到 [PLATFORM_PROBE_LINES] 条。
+         * （厦门「市政府站」抽到的 955 路快线、842 路都只有下行）会误判成单站台。
+         * 采样到的站台数不再变化就收工，所以单站台 / 双站台都只多花一轮。
          */
         const val PLATFORM_PROBE_STEP_LINES = 2
 
@@ -738,12 +745,17 @@ class MygolbsApiClient(
             var count = wanted.coerceAtLeast(1)
             val maxCount = minOf(refs.size, PLATFORM_PROBE_LINES)
             var clusters = clusterPlatformCoords(probePlatformCoords(normalizedCity, refs.take(count), cleanStation))
-            // 一条线的上下行本来就会给出对向两个站台；采到的线恰好都只走一个方向时
-            // （市政府站抽到的 955 路快线、842 路都只有下行）才会退化成 1 个，继续加采样。
+            // 站台数还在涨就继续加采样，直到不再变化：
+            // - 采到的线恰好都只走一个方向（市政府站抽到的 955 路快线、842 路都只有下行）→ 0 → 1
+            // - 还有第三个站台没露面（火车站南广场站）→ 2 → 3
             // 判据是**聚出来的站台数**，不是采到的坐标条数——同侧几条线的坐标会落在同一个簇里。
-            while (clusters.size < 2 && count < maxCount) {
-                count = minOf(maxCount, count + PLATFORM_PROBE_STEP_LINES)
-                clusters = clusterPlatformCoords(probePlatformCoords(normalizedCity, refs.take(count), cleanStation))
+            while (count < maxCount) {
+                val next = minOf(maxCount, count + PLATFORM_PROBE_STEP_LINES)
+                val grown = clusterPlatformCoords(probePlatformCoords(normalizedCity, refs.take(next), cleanStation))
+                val grew = grown.size > clusters.size
+                clusters = grown
+                count = next
+                if (!grew) break
             }
             PlatformProbe(sampledLines = count, coords = clusters)
         }.coords
