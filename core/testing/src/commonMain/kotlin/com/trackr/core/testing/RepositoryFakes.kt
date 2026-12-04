@@ -492,7 +492,8 @@ class FakeRealtimeRepository(
         wgsLng: Double?,
         source: DataSourceType,
         lineNameHint: String,
-        directionHint: Int
+        directionHint: Int,
+        forceRefresh: Boolean
     ): Result<BusLineDetail> {
         lineDetailCalls += lineId
         lineDetailTargetOrders += targetOrder

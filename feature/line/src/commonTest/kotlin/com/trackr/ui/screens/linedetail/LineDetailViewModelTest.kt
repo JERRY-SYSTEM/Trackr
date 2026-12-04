@@ -82,7 +82,8 @@ private class CountingLineRepository(
         wgsLng: Double?,
         source: DataSourceType,
         lineNameHint: String,
-        directionHint: Int
+        directionHint: Int,
+        forceRefresh: Boolean
     ): Result<BusLineDetail> {
         lineDetailCities += city
         lineDetailTargetOrders += targetOrder
@@ -90,7 +91,7 @@ private class CountingLineRepository(
         stationIds += stationId
         gate?.await()
         val lineGate = lineGates[lineId]
-        val result = delegate.getLineDetail(city, lineId, targetOrder, stationId, wgsLat, wgsLng, source, lineNameHint, directionHint)
+        val result = delegate.getLineDetail(city, lineId, targetOrder, stationId, wgsLat, wgsLng, source, lineNameHint, directionHint, forceRefresh)
         lineGate?.await()
         return result
     }

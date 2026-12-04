@@ -515,7 +515,11 @@ class LineDetailViewModel(
     /**
      * 挂起执行一次线路详情请求并更新 UI 状态
      */
-    private suspend fun fetchLineDetail(isInitial: Boolean = false, targetOrderOverride: Int? = null) {
+    private suspend fun fetchLineDetail(
+        isInitial: Boolean = false,
+        targetOrderOverride: Int? = null,
+        forceUpstream: Boolean = false
+    ) {
         activeLoads.incrementAndFetch()
         lastRefreshAtMillis = clockMillis()
         try {
@@ -539,7 +543,8 @@ class LineDetailViewModel(
                 targetOrder = targetOrder,
                 stationId = stationId,
                 source = currentSource,
-                lineNameHint = lineNameHint
+                lineNameHint = lineNameHint,
+                forceRefresh = forceUpstream
             )
 
             result.onSuccess { fetched ->
@@ -792,7 +797,9 @@ class LineDetailViewModel(
         if (fromPull) _uiState.update { it.copy(isPullRefreshing = true) }
         viewModelScope.launch {
             try {
-                fetchLineDetail(isInitial = false)
+                // 下拉必须绕开短 TTL 缓存，否则很可能只是把 2 秒内那份同样的数据又画一遍，
+                // 用户会以为「没刷新 / 要拉好几次」
+                fetchLineDetail(isInitial = false, forceUpstream = fromPull)
             } finally {
                 if (fromPull) _uiState.update { it.copy(isPullRefreshing = false) }
             }

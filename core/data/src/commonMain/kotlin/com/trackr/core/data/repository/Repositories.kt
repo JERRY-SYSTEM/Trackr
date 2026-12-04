@@ -292,7 +292,15 @@ interface RealtimeRepository {
             else -> DataSourceType.CHELAILE
         },
         lineNameHint: String = "",
-        directionHint: Int = 0
+        directionHint: Int = 0,
+        /**
+         * 跳过短 TTL 缓存，强制打一次上游。
+         *
+         * 下拉刷新必须传 true：线路详情缓存 TTL 2 秒、轮询 3 秒一轮，手指拉下来的时候
+         * 缓存很可能在 2 秒窗口内还没过期，于是「刷新」只是把同一份旧数据又显示了一遍，
+         * 看起来就像「要拉好几次才刷新」。
+         */
+        forceRefresh: Boolean = false
     ): Result<BusLineDetail>
 
     suspend fun getTimetable(

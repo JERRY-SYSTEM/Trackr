@@ -12,6 +12,7 @@ import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.FavoriteStation
 import com.trackr.core.model.LineTimetable
+import com.trackr.core.model.LiveBus
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.NearbyStopLineStatus
 import com.trackr.core.model.ProvinceCityCatalog
@@ -23,6 +24,7 @@ import com.trackr.core.network.provider.model.StopDetailRequest
 import com.trackr.core.network.remote.common.SingleFlightCache
 import com.trackr.core.network.remote.common.suspendRunCatching
 import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +69,8 @@ class DefaultRealtimeRepository(
     /** 站点详情 / 搜索没传用户坐标时用的最近定位（WGS-84） */
     private val userLocation: () -> Pair<Double, Double>?,
     private val geocoder: PlatformGeocoder = PlatformGeocoder.None,
-    clock: MonotonicClock = ProcessMonotonicClock,
+    /** 单调时钟：快照/缓存的「什么时候拿到的」用它（注入测试可控） */
+    private val clock: MonotonicClock = ProcessMonotonicClock,
     fetchScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) : RealtimeRepository {
 
@@ -97,6 +100,24 @@ class DefaultRealtimeRepository(
         scope = fetchScope,
         clock = clock
     )
+
+    /**
+     * 同一条线**只有一份**「最近一次拿到的完整车辆快照」：`lineId+source(+city)` → 数据。
+     *
+     * 为什么需要它：线路详情接口对 `targetOrder` 是敏感的——`travelTime` / `recommTip` /
+     * `distanceToWaitStn` 都是「到候车站」的预测，换一个候车站就是另一份响应。
+     * 而 [lineDetailFlights] 的 key 里含 `targetOrder`，于是「选中 A → 选中 B → 再回 A」
+     * 会拿到**三份不同时刻的快照**，`LiveBus.order` 和坐标在它们之间不一致。
+     * 用户看到的表现就是「刚显示到站，切一下站又倒回没到站」。
+     *
+     * 这里把最新的车辆表按线路存一份，[getLineDetail] 每次返回前都用它覆盖 `buses`，
+     * 让「选中哪一站」只影响 ETA / 距站距离 / 候车站，不影响车辆自身的到站状态。
+     * 顺带：反复切换候车站不会再让同一个站的车辆状态来回跳。
+     */
+    private class BusSnapshot(val buses: List<LiveBus>, val stops: List<BusStop>, val atMillis: Long)
+
+    private val busSnapshots = HashMap<String, BusSnapshot>()
+    private val busSnapshotLock = SynchronizedObject()
 
     private val _lineDetailUpdates = MutableSharedFlow<LineDetailUpdate>(
         extraBufferCapacity = 16,
@@ -268,7 +289,8 @@ class DefaultRealtimeRepository(
         wgsLng: Double?,
         source: DataSourceType,
         lineNameHint: String,
-        directionHint: Int
+        directionHint: Int,
+        forceRefresh: Boolean
     ): Result<BusLineDetail> {
         val request = LineDetailRequest(
             lineId = lineId,
@@ -289,13 +311,19 @@ class DefaultRealtimeRepository(
             stationId = stationId
         )
         return suspendRunCatching {
+            val busKey = snapshotKey(source, city, lineId)
+            // 下拉刷新绕开短 TTL 缓存，保证真的去问一次上游
+            if (forceRefresh) lineDetailFlights.invalidate(key)
             lineDetailFlights.get(key) {
                 fetchLineDetail(city, request).also { detail ->
-                    // 每份真正从上游拿到的数据都广播出去：追踪服务等车时直接用页面刚拿到的这份刷新通知，
+                    // 只有真正从上游拿到的新快照才写入；缓存命中不算，
+                    // 否则「切回旧候车站」会把更新的快照盖回旧值（用户看到的倒回就是这个）
+                    recordBuses(busKey, detail)
+                    // 每份真正从上游拿到的数据都广播出去：追踪服务等车时直接用页面刚拿到的那份刷新通知，
                     // 通知和页面就是同一份数据，也不多打一次请求（issue #41）
                     _lineDetailUpdates.tryEmit(LineDetailUpdate(source, lineId, targetOrder, detail))
                 }
-            }
+            }.mergedWithLatestBuses(busKey)
         }
     }
 
@@ -320,6 +348,30 @@ class DefaultRealtimeRepository(
         }
     }
 
+    /** 快照的 key：同一线路、同一方向、同一数据源才算同一条线（换向是另一条线） */
+    private fun snapshotKey(source: DataSourceType, city: TransitCity, lineId: String): String =
+        "${source.name}|${city.cityId}|${city.mygolbsCityCode.orEmpty()}|$lineId"
+
+    /** 把从上游刚拿到的车辆表记为「该线路最新快照」。空表不覆盖（深夜 / 停运时上游会给空） */
+    private fun recordBuses(key: String, detail: BusLineDetail) {
+        if (detail.buses.isEmpty()) return
+        val now = clock.elapsedMillis()
+        synchronized(busSnapshotLock) {
+            busSnapshots[key] = BusSnapshot(detail.buses, detail.stops, now)
+        }
+    }
+
+    /**
+     * 用「该线路最新快照」覆盖返回值里的 `buses`（**只读，不回写**）。
+     *
+     * 不管这次是命中哪个 `targetOrder` 的缓存、还是刚拉到的，页面看到的车辆表都是同一份；
+     * 「选中哪一站」只影响 ETA / 距站距离 / 候车站，不影响车辆自身的到站状态。
+     */
+    private fun BusLineDetail.mergedWithLatestBuses(key: String): BusLineDetail {
+        val latest = synchronized(busSnapshotLock) { busSnapshots[key] } ?: return this
+        if (latest.buses.isEmpty() || latest.buses === buses) return this
+        return copy(buses = latest.buses)
+    }
     override suspend fun getTimetable(
         city: TransitCity,
         line: BusLineDirection,

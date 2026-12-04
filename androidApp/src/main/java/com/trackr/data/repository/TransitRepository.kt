@@ -359,9 +359,10 @@ class TransitRepository(
         wgsLng: Double?,
         source: DataSourceType,
         lineNameHint: String,
-        directionHint: Int
+        directionHint: Int,
+        forceRefresh: Boolean
     ): Result<BusLineDetail> = realtime.getLineDetail(
-        city, lineId, targetOrder, stationId, wgsLat, wgsLng, source, lineNameHint, directionHint
+        city, lineId, targetOrder, stationId, wgsLat, wgsLng, source, lineNameHint, directionHint, forceRefresh
     )
 
     override suspend fun getTimetable(

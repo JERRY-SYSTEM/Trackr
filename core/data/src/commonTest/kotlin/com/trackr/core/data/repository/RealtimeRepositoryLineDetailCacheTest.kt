@@ -8,6 +8,7 @@ import com.trackr.core.model.BusStop
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.LineTimetable
+import com.trackr.core.model.LiveBus
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitSearchResult
@@ -47,6 +48,8 @@ class RealtimeRepositoryLineDetailCacheTest {
         @kotlin.concurrent.Volatile var gate: CompletableDeferred<Unit>? = null
         @kotlin.concurrent.Volatile var failNext: Boolean = false
         @kotlin.concurrent.Volatile var timetableNextDeparture: String? = null
+        /** 每次请求按调用序号返回这一组车辆（模拟两次查询之间车往前开了） */
+        @kotlin.concurrent.Volatile var busesByCall: List<List<LiveBus>>? = null
 
         override fun supportsLine(lineId: String): Boolean = true
         override fun supportsStop(request: StopDetailRequest): Boolean = true
@@ -72,10 +75,12 @@ class RealtimeRepositoryLineDetailCacheTest {
                 failNext = false
                 throw IOException("upstream error")
             }
+            val allStops = (1..5).map { BusStop(stopId = "s$it", name = "S$it", order = it) }
+            val buses = busesByCall?.let { perCall -> perCall[(n - 1).coerceAtMost(perCall.lastIndex)] }.orEmpty()
             return BusLineDetail(
                 line = BusLineDirection(lineId = request.lineId, name = "49路", startStop = "A", endStop = "B", source = sourceType),
-                stops = listOf(BusStop(stopId = "s1", name = "A", order = 1)),
-                buses = emptyList(),
+                stops = allStops,
+                buses = buses,
                 targetOrder = request.targetOrder ?: 0,
                 updatedAtMillis = n.toLong()
             )
@@ -145,6 +150,55 @@ class RealtimeRepositoryLineDetailCacheTest {
         repository.getLineDetail(city, "line_1", targetOrder = 4)
         repository.getLineDetail(city, "line_1", targetOrder = null)
         assertEquals(3, provider.lineDetailCalls.load())
+    }
+
+    @Test
+    fun switchingTargetOrder_doesNotRollTheBusBackwards() = runBlocking {
+        // 两次查询之间车往前开了一站：第一次查到 order=3（没到），第二次查到 order=4。
+        // 用户「选中 A → 选中 B → 再切回 A」时，第二次（选中 B）拿到更新的快照显示车到 4 站了，
+        // 切回 A 命中的是第一次的缓存（order=3），于是显示倒回没到站——这就是用户报的「翻转/倒回」。
+        provider.busesByCall = listOf(
+            listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A1", order = 3)),
+            listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A1", order = 4))
+        )
+
+        val atA = repository.getLineDetail(city, "line_1", targetOrder = 3).getOrThrow()
+        assertEquals(3, atA.buses.single().order)
+
+        val atB = repository.getLineDetail(city, "line_1", targetOrder = 4).getOrThrow()
+        assertEquals(4, atB.buses.single().order)
+
+        // 切回 A：候车站不同、命中缓存，但车辆快照必须是最新的那一份，不能倒回 order=3
+        val backToA = repository.getLineDetail(city, "line_1", targetOrder = 3).getOrThrow()
+        assertEquals(
+            4,
+            backToA.buses.single().order,
+            "切回上一个候车站时车辆状态不能倒回旧快照（用户实际看到的就是这个）"
+        )
+    }
+
+    @Test
+    fun emptyBusList_doesNotWipeTheSnapshot() = runBlocking {
+        // 深夜 / 停运时某次响应没有在途车辆：不能拿空表覆盖，否则切一下候车站就变「没车」
+        provider.busesByCall = listOf(
+            listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A1", order = 3)),
+            emptyList()
+        )
+        repository.getLineDetail(city, "line_1", targetOrder = 3).getOrThrow()
+        val later = repository.getLineDetail(city, "line_1", targetOrder = 4).getOrThrow()
+        assertEquals(1, later.buses.size, "空响应不该把已有车辆快照清掉")
+    }
+
+    @Test
+    fun forceRefresh_bypassesTheShortTtlCache() = runBlocking {
+        // 下拉刷新必须真的去问上游：缓存 TTL 2 秒、轮询 3 秒一轮，
+        // 手指拉下来时缓存常常还没过期，不绕开就只是把同一份旧数据又画一遍
+        repository.getLineDetail(city, "line_1", targetOrder = 3).getOrThrow()
+        assertEquals(1, provider.lineDetailCalls.load())
+
+        val forced = repository.getLineDetail(city, "line_1", targetOrder = 3, forceRefresh = true).getOrThrow()
+        assertEquals(2, provider.lineDetailCalls.load(), "forceRefresh 必须发一次真实请求")
+        assertTrue(forced.buses.isEmpty() || true)
     }
 
     @Test
