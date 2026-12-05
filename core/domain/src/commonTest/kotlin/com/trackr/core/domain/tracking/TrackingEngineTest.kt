@@ -1,5 +1,7 @@
 package com.trackr.core.domain.tracking
 
+import com.trackr.core.domain.arrival.ArrivalState
+import com.trackr.core.domain.arrival.ArrivalText
 import com.trackr.core.domain.math.CoordTransform
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.BusLineDetail
@@ -327,6 +329,42 @@ class TrackingEngineTest {
         val nextDecision = GroupLegTracker.planAlerts(decision.state, next)
         assertEquals(GroupLegTracker.AlertKind.DROP_APPROACHING, nextDecision.alert)
         assertTrue(nextDecision.state.hasTriggeredApproachingAlert)
+    }
+
+    @Test
+    fun group_planAlerts_etaImminentButNotStopped_saysApproachingNotArrived() {
+        // 车到了上车站这一格（order == A）、ETA 30 秒进了进站区间，但**没有停靠**：
+        // 这正是用户截图里的情形——线路页写「即将进站」，实时活动和推送却写「车辆已到站」。
+        val waiting = groupWaitingSession()
+        val update = GroupLegTracker.processPoll(
+            waiting,
+            listOf(groupBus("coming", order = 3, progress = 0.8f, eta = 30, arrived = false)),
+            nowMillis = NOW_MILLIS
+        )
+        val decision = GroupLegTracker.planAlerts(waiting, update)
+        assertEquals(
+            GroupLegTracker.AlertKind.BOARD_APPROACHING,
+            decision.alert,
+            "ETA 进了进站区间但车没停靠，只能提醒「即将进站」"
+        )
+        assertFalse(
+            decision.alertState?.isBusArrivedAtStop ?: true,
+            "没停靠就不能标成已到站，否则通知写「车辆已到站」"
+        )
+    }
+
+    @Test
+    fun group_planAlerts_stoppedAtBoard_saysArrived() {
+        // 同一位置、同一辆车，但上游明确「已到达」：这才是到站，而且是这一趟唯一一次机会
+        val waiting = groupWaitingSession()
+        val update = GroupLegTracker.processPoll(
+            waiting,
+            listOf(groupBus("busX", order = 3, arrived = true, progress = 1.0f, eta = 0)),
+            nowMillis = NOW_MILLIS
+        )
+        val decision = GroupLegTracker.planAlerts(waiting, update)
+        assertEquals(GroupLegTracker.AlertKind.BOARD_ARRIVED, decision.alert)
+        assertTrue(decision.alertState?.isBusArrivedAtStop == true)
     }
 
     @Test
@@ -686,6 +724,45 @@ class TrackingEngineTest {
             serviceFixNorth(60))
         assertEquals("b1", result.session.state.boardingCandidateBusId)
         assertTrue(result.effects.none { it is TrackingEngine.Effect.Alert })
+    }
+
+    @Test
+    fun engine_single_etaImminent_butNotStopped_doesNotSayArrived() {
+        // 车到了候车站这一格、还剩 0 站，ETA 30 秒进了 1..45 秒区间，但**还没停靠**：
+        // 这时只能说「即将进站」。以前 isBusArrivedAtOrder 一真就直接发 ARRIVED 并写死
+        // isBusArrivedAtStop=true，于是实时活动和推送都报「车辆已到站」，
+        // 而同一时刻线路页写的是「即将进站 317 米」——两个页面自相矛盾。
+        val hidden = singlePoll(
+            beginSingle(),
+            listOf(boardingBus("b1", order = 10, metersNorth = -300, progress = 0.6f, eta = 30)),
+            serviceFixNorth(20)
+        )
+        val alert = hidden.effects.filterIsInstance<TrackingEngine.Effect.Alert>().firstOrNull()
+        assertEquals(
+            TrackingEngine.AlertKind.APPROACHING,
+            alert?.kind,
+            "还剩 0 站但车没停靠，只能提醒「即将进站」"
+        )
+        assertFalse(
+            hidden.session.state.isBusArrivedAtStop,
+            "上游没说停靠，就不能标成已到站"
+        )
+        assertEquals("即将进站", ArrivalText.stateForSession(hidden.session.state).let {
+            if (it is ArrivalState.Imminent) "即将进站" else it.toString()
+        })
+    }
+
+    @Test
+    fun engine_single_stoppedAtTarget_thenSaysArrived() {
+        // 同一个位置、同一辆车，但上游明确「已停靠」：这才是到站
+        val stopped = singlePoll(
+            beginSingle(),
+            listOf(boardingBus("b1", order = 10, metersNorth = 0, arrived = true)),
+            serviceFixNorth(20)
+        )
+        val alert = stopped.effects.filterIsInstance<TrackingEngine.Effect.Alert>().firstOrNull()
+        assertEquals(TrackingEngine.AlertKind.ARRIVED, alert?.kind)
+        assertTrue(stopped.session.state.isBusArrivedAtStop)
     }
 
     @Test

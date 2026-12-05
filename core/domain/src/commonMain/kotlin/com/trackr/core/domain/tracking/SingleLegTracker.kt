@@ -192,7 +192,6 @@ internal object SingleLegTracker {
         val isNewVehicle = trackedId == null || trackedId != best.busId
         val stopsRemaining = (targetOrder - best.order).coerceAtLeast(0)
         val isStoppedAtTarget = stopsRemaining == 0 && ArrivalRules.isBusStopped(best)
-        val isArrivedCondition = ArrivalRules.isBusArrivedAtOrder(targetOrder, best)
 
         // 换车或初次锁定：重新确定起始追踪基准站
         val startOrder = if (isNewVehicle) {
@@ -236,14 +235,18 @@ internal object SingleLegTracker {
         var alert: AlertKind? = null
         var alertState: TrackingSessionState? = null
         if (!suppressAlerts) {
-            if (isArrivedCondition && !hasArrived) {
+            // 只把**真的停靠**当成到站。isBusArrivedAtOrder 还包含「ETA 进了 1..45 秒区间」，
+            // 那是「即将进站」：车还在站前几百米时它就为真，以前直接发 ARRIVED 并写死
+            // isBusArrivedAtStop，于是实时活动和推送都写「车辆已到站」，
+            // 而同一时刻线路页写「即将进站 317 米」——两个页面对不上。
+            if (isStoppedAtTarget && !hasArrived) {
                 alert = AlertKind.ARRIVED
                 alertState = baseState.copy(stopsRemaining = 0, isBusArrivedAtStop = true)
                 hasArrived = true
                 hasApproaching = true
-            } else if (!isArrivedCondition && stopsRemaining <= session.alertThresholdStops && !hasApproaching) {
+            } else if (!isStoppedAtTarget && stopsRemaining <= session.alertThresholdStops && !hasApproaching) {
                 alert = AlertKind.APPROACHING
-                alertState = baseState
+                alertState = baseState.copy(isBusArrivedAtStop = false)
                 hasApproaching = true
             }
         }
@@ -296,7 +299,6 @@ internal object SingleLegTracker {
         val passed = bus.order > targetOrder
         val stopsRemaining = (targetOrder - bus.order).coerceAtLeast(0)
         val isStoppedAtTarget = stopsRemaining == 0 && !passed && ArrivalRules.isBusStopped(bus)
-        val isArrivedCondition = ArrivalRules.isBusArrivedAtOrder(targetOrder, bus)
         val startOrder = if (isFirstSight) {
             val base = if (ArrivalRules.isBusStopped(bus)) bus.order else bus.order - 1
             base.coerceAtMost(targetOrder - 1).coerceAtLeast(1)
@@ -328,14 +330,16 @@ internal object SingleLegTracker {
         var hasArrived = session.hasTriggeredArrivedAlert
         var alert: AlertKind? = null
         var alertState: TrackingSessionState? = null
-        if (isArrivedCondition && !hasArrived) {
+        // 同普通分支：真正的到站 = 停靠了（或已经开过站），不含「ETA 进了进站区间」
+        val hasReachedTarget = isStoppedAtTarget || passed
+        if (hasReachedTarget && !hasArrived) {
             alert = AlertKind.ARRIVED
             alertState = baseState.copy(stopsRemaining = 0, isBusArrivedAtStop = true)
             hasArrived = true
             hasApproaching = true
-        } else if (!isArrivedCondition && stopsRemaining <= session.alertThresholdStops && !hasApproaching) {
+        } else if (!hasReachedTarget && stopsRemaining <= session.alertThresholdStops && !hasApproaching) {
             alert = AlertKind.APPROACHING
-            alertState = baseState
+            alertState = baseState.copy(isBusArrivedAtStop = false)
             hasApproaching = true
         }
         return SingleUpdate(

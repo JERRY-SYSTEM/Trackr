@@ -168,11 +168,14 @@ class ArrivalAlertNotifier(
                 ""
             }
             val title = "【即将到站】${state.lineName}"
+            // 剩 0 站 = 车已到这一站区间、只是还没停靠：这时说「还有 0 站」很怪，直接说「即将进站」
+            val where = if (state.stopsRemaining <= 0) "即将进站 ${state.targetStopName}"
+                else "距 ${state.targetStopName} 还有 ${state.stopsRemaining} 站"
             // 只追一辆车（issue #52）：多半是坐在车上等下车站，写清是哪辆
             val content = if (state.isPinnedBus) {
-                "${state.pinnedPlate.ifBlank { "所追车辆" }} 距 ${state.targetStopName} 还有 ${state.stopsRemaining} 站$etaText，请准备下车！"
+                "${state.pinnedPlate.ifBlank { "所追车辆" }} $where$etaText，请准备下车！"
             } else {
-                "距 ${state.targetStopName} 还有 ${state.stopsRemaining} 站$etaText，请准备上车/下车！"
+                "$where$etaText，请准备上车/下车！"
             }
 
             val notification = alertNotification(

@@ -75,10 +75,14 @@ class TrackrWidgetTest {
             wgsLng: Double?,
             source: DataSourceType,
             lineNameHint: String,
-            directionHint: Int
+            directionHint: Int,
+            forceRefresh: Boolean
         ): Result<BusLineDetail> {
             cities += city
-            return fake.getLineDetail(city, lineId, targetOrder, stationId, wgsLat, wgsLng, source, lineNameHint, directionHint)
+            return fake.getLineDetail(
+                city, lineId, targetOrder, stationId, wgsLat, wgsLng,
+                source, lineNameHint, directionHint, forceRefresh
+            )
         }
 
         fun respond(result: Result<BusLineDetail>) {
@@ -197,7 +201,8 @@ class TrackrWidgetTest {
                 wgsLng: Double?,
                 source: DataSourceType,
                 lineNameHint: String,
-                directionHint: Int
+                directionHint: Int,
+                forceRefresh: Boolean
             ): Result<BusLineDetail> = throw IllegalStateException("socket")
         }
         updater(favorite(), throwing).refresh(listOf(1)) { _, eta -> published += eta }

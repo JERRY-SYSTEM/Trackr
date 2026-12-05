@@ -31,8 +31,15 @@ internal object GroupLegTracker {
         val state: TrackingSessionState,
         val reachedBoardStop: Boolean = false,
         val reachedDropStop: Boolean = false,
-        /** 定位上车检测：车刚到上车站 A，但还没确认用户上车（应发“车已到站”提醒，阶段仍为 WAITING_BOARD） */
+        /** 定位上车检测：车已进入上车站 A（ETA 进进站区间或真的停靠），但还没确认用户上车 */
         val busArrivedAtBoard: Boolean = false,
+        /**
+         * 本轮车是否**真的停靠**在上车站站台上（不是「ETA 刚好进了 1..45 秒」）。
+         *
+         * 只有它为真才该发「车辆已到站」；否则是「即将进站」。
+         * 以前 planAlerts 不看这个，一律按到站发提醒，于是车还在站前几百米就报「已到站」。
+         */
+        val busStoppedAtBoard: Boolean = false,
         /** 判定用户没赶上那班车、已改为等下一班：定位确认判定没上，或提醒过到站后那班车又开走了 */
         val missedBoarding: Boolean = false,
         /** 定位上车检测：ON_BOARD 阶段根据定位改锁了所乘车辆 */
@@ -149,30 +156,49 @@ internal object GroupLegTracker {
         when (previous.legPhase) {
             LegPhase.WAITING_BOARD -> {
                 if (update.reachedBoardStop) {
-                    val shouldAlert = !previous.hasTriggeredArrivedAlert
+                    // 没有可用定位时，「车到 A」就直接切 ON_BOARD，这一轮同时承担「提醒」的职责。
+                    // 但只有**真的停靠**才叫到站；只是 ETA 进了进站区间的话，要说「即将进站」——
+                    // 否则通知写「车辆已到站」，而线路页同一时刻写「即将进站 317 米」。
+                    val stopped = update.busStoppedAtBoard
+                    val alreadyAlerted = if (stopped) previous.hasTriggeredArrivedAlert
+                        else previous.hasTriggeredApproachingAlert
                     val alertState = state.copy(
                         targetStopName = previous.boardStopName,
                         stopsRemaining = 0,
-                        isBusArrivedAtStop = true
+                        isBusArrivedAtStop = stopped
                     )
                     // 刚进入 ON_BOARD，重置下车站提醒触发标志
                     state = state.copy(hasTriggeredApproachingAlert = false, hasTriggeredArrivedAlert = false)
-                    return if (shouldAlert) {
-                        AlertDecision(state, AlertKind.BOARD_ARRIVED, alertState)
-                    } else {
-                        AlertDecision(state)
-                    }
+                    if (alreadyAlerted) return AlertDecision(state)
+                    return AlertDecision(
+                        state,
+                        if (stopped) AlertKind.BOARD_ARRIVED else AlertKind.BOARD_APPROACHING,
+                        alertState
+                    )
                 }
                 if (update.busArrivedAtBoard) {
-                    // 定位上车检测：车到站先提醒，阶段仍为等车（等定位确认是否上车）
-                    if (state.hasTriggeredArrivedAlert) return AlertDecision(state)
-                    val alertState = state.copy(
+                    // 定位上车检测：车进入上车站范围先提醒，阶段仍为等车（等定位确认是否上车）
+                    if (update.busStoppedAtBoard) {
+                        // 真的停靠在站台上：这才是「车辆已到站」
+                        if (state.hasTriggeredArrivedAlert) return AlertDecision(state)
+                        val alertState = state.copy(
+                            targetStopName = previous.boardStopName,
+                            stopsRemaining = 0,
+                            isBusArrivedAtStop = true
+                        )
+                        state = state.copy(hasTriggeredArrivedAlert = true, hasTriggeredApproachingAlert = true)
+                        return AlertDecision(state, AlertKind.BOARD_ARRIVED, alertState)
+                    }
+                    // ETA 刚进进站区间、车还在路上：只说「即将进站」。
+                    // 以前这里不看停靠与否，一律发改成到站的状态，于是车还没到就报「车辆已到站」。
+                    if (state.hasTriggeredApproachingAlert) return AlertDecision(state)
+                    val approachingState = state.copy(
                         targetStopName = previous.boardStopName,
                         stopsRemaining = 0,
-                        isBusArrivedAtStop = true
+                        isBusArrivedAtStop = false
                     )
-                    state = state.copy(hasTriggeredArrivedAlert = true, hasTriggeredApproachingAlert = true)
-                    return AlertDecision(state, AlertKind.BOARD_ARRIVED, alertState)
+                    state = state.copy(hasTriggeredApproachingAlert = true)
+                    return AlertDecision(state, AlertKind.BOARD_APPROACHING, approachingState)
                 }
                 if (state.stopsRemaining in 0..state.alertThresholdStops && !state.hasTriggeredApproachingAlert) {
                     val alertState = state.copy(targetStopName = previous.boardStopName)
@@ -280,7 +306,13 @@ internal object GroupLegTracker {
     }
 
     /** 锁定 [busId] 并进入 ON_BOARD（[bus] 为本轮数据中的这辆车，可能为 null） */
-    private fun boardBus(session: TrackingSessionState, bus: LiveBus?, busId: String, nowMillis: Long): LegUpdate {
+    private fun boardBus(
+        session: TrackingSessionState,
+        bus: LiveBus?,
+        busId: String,
+        nowMillis: Long,
+        stoppedAtBoard: Boolean = true
+    ): LegUpdate {
         val order = bus?.order ?: session.currentBusOrder
         val stopsToDrop = (session.targetOrder - order).coerceAtLeast(0)
         val locked = BoardingDetector.clearBoardingFields(session).copy(
@@ -297,7 +329,9 @@ internal object GroupLegTracker {
             statusSummary = "已上车，距下车站 ${session.targetStopName} 还有 $stopsToDrop 站",
             updatedAtMillis = nowMillis
         )
-        return LegUpdate(locked, reachedBoardStop = true)
+        // stoppedAtBoard = false：车只是 ETA 进了进站区间，还没真的停靠。
+        // 这时阶段照切（没有定位时原行为就是到站即上车），但通知要说「即将进站」而不是「已到站」。
+        return LegUpdate(locked, reachedBoardStop = true, busStoppedAtBoard = stoppedAtBoard)
     }
 
     /** 正常等车：在未开过 A 的车里选离 A 最近的一辆；车到 A 时按是否有定位决定直接上车还是进入待确认 */
@@ -341,11 +375,15 @@ internal object GroupLegTracker {
         }
 
         val stopsRemaining = (boardOrder - best.order).coerceAtLeast(0)
+        // arrivedBoard 用于「该不该开始锁定 / 待确认」：ETA 进了 1..45 秒也算（宁可早一点，别错过车）。
+        // stoppedAtBoard 才是「真的停靠在站台上」——只有它能说「车已到站」。
+        // 以前把这两件事混成一个，于是车还在站前几百米、ETA 刚进区间就发了「车辆已到站」。
         val arrivedBoard = isArrivedAtOrder(boardOrder, best)
+        val stoppedAtBoard = stopsRemaining == 0 && ArrivalRules.isBusStopped(best)
 
         if (arrivedBoard) {
             // 没有可用定位：车到上车站 A 即锁定该车并进入 ON_BOARD（原行为）
-            if (boarding == null) return boardBus(base, best, best.busId, nowMillis)
+            if (boarding == null) return boardBus(base, best, best.busId, nowMillis, stoppedAtBoard)
 
             if (BoardingDetector.shouldStartCandidate(boarding)) {
                 return LegUpdate(
@@ -359,12 +397,17 @@ internal object GroupLegTracker {
                         currentBusProgress = best.segmentProgress,
                         stopsRemaining = 0,
                         etaSeconds = best.etaSeconds,
-                        isBusArrivedAtStop = true,
+                        isBusArrivedAtStop = stoppedAtBoard,
                         isSignalLost = false,
-                        statusSummary = "车已到 ${session.boardStopName}，正在确认你是否上车…",
+                        statusSummary = if (stoppedAtBoard) {
+                            "车已到 ${session.boardStopName}，正在确认你是否上车…"
+                        } else {
+                            "车即将进站 ${session.boardStopName}，正在确认你是否上车…"
+                        },
                         updatedAtMillis = nowMillis
                     ),
-                    busArrivedAtBoard = true
+                    busArrivedAtBoard = true,
+                    busStoppedAtBoard = stoppedAtBoard
                 )
             }
             // 用户明显不在站附近：只提醒车到了，不算上车
@@ -377,12 +420,17 @@ internal object GroupLegTracker {
                     currentBusProgress = best.segmentProgress,
                     stopsRemaining = 0,
                     etaSeconds = best.etaSeconds,
-                    isBusArrivedAtStop = true,
+                    isBusArrivedAtStop = stoppedAtBoard,
                     isSignalLost = false,
-                    statusSummary = "车已到 ${session.boardStopName}，${awayText}赶不上可等下一班",
+                    statusSummary = if (stoppedAtBoard) {
+                        "车已到 ${session.boardStopName}，${awayText}赶不上可等下一班"
+                    } else {
+                        "车即将进站 ${session.boardStopName}，${awayText}赶不上可等下一班"
+                    },
                     updatedAtMillis = nowMillis
                 ),
-                busArrivedAtBoard = true
+                busArrivedAtBoard = true,
+                busStoppedAtBoard = stoppedAtBoard
             )
         }
 
