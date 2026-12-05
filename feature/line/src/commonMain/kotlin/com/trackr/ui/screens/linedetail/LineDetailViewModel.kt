@@ -231,6 +231,15 @@ class LineDetailViewModel(
     @Volatile
     private var userPickedStop = false
 
+    /**
+     * 候车站请求的序号：只有最新那次的结果才允许写进状态。
+     *
+     * 快速连点站序时，「先发的请求」可能「后回来」（网络抖动、缓存命中快慢不一）。
+     * 旧代码只看 `requestLineId != currentLineId`（防换向），没有防「换站」，
+     * 于是旧候车站的响应晚到就会把卡片内容改回去：胶囊写着 2 站，数字却是对 3 站的预测。
+     */
+    private val loadSequence = AtomicLong(0L)
+
     /** 最近一次写进磁盘缓存的站表，没变就不重复写 */
     @Volatile
     private var lastCachedStatic: LineStatic? = null
@@ -520,6 +529,8 @@ class LineDetailViewModel(
         targetOrderOverride: Int? = null,
         forceUpstream: Boolean = false
     ) {
+        // 领一个序号：晚于本次发起的请求一旦已经发过，本次结果就作废（只是不再写状态，不打断请求）
+        val requestSeq = loadSequence.incrementAndFetch()
         activeLoads.incrementAndFetch()
         lastRefreshAtMillis = clockMillis()
         try {
@@ -551,6 +562,13 @@ class LineDetailViewModel(
                 // 请求期间换了向：这份是旧方向的数据，按站序套到新方向会选错站
                 if (requestLineId != currentLineId) {
                     _uiState.update { it.copy(isRefreshing = false) }
+                    return@onSuccess
+                }
+                // 请求期间用户又换过候车站：这份是「对上一个站」的 ETA（上游按 targetOrder 算），
+                // 写进去就会出现「胶囊是 2 站、数字是对 3 站的」这种卡片错乱
+                if (requestSeq != loadSequence.load()) {
+                    // 不在这里清 isRefreshing：一定有一个更新的请求正在跑，由它收尾，
+                    // 这里清会让刷新圈提前消失（新请求还在等上游时就闪没了）
                     return@onSuccess
                 }
                 // 入口带了站名：按站名找候车站，这个方向没有（或上车站在下车站后面）就换反向找

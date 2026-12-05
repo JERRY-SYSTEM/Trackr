@@ -1008,6 +1008,67 @@ class LineDetailViewModelTest {
     }
 
     @Test
+    fun fastStopSwitching_lateResponseOfOldStop_isDropped() = runTest(main.dispatcher) {
+        // 用户快速连点：先选 3 站（慢），再选 2 站（快）。
+        // 如果 3 站那份晚回来还写进状态，卡片就会显示「候车站 = 2 站」但内容是「对 3 站」的，
+        // 正是用户说的「快速切换选中站点导致上方卡片信息错乱」。
+        val slow = CompletableDeferred<Unit>()
+        val repo = CountingLineRepository(fakeRepository.realtime)
+        val viewModel = LineDetailViewModel(
+            cityId = "034",
+            initialLineId = "line_001",
+            initialTargetOrder = 1,
+            settings = fakeRepository.settings,
+            favorites = fakeRepository.favoritesRepo,
+            realtime = repo,
+            reminderRepository = FakeScheduledReminderRepository(),
+            trackingRepository = trackingRepository,
+            trackingController = trackingController,
+            lineStopsCache = FakeLineStopsCache(),
+            announcer = FakeAnnouncer(),
+            enableAutoPolling = false
+        )
+        testScheduler.runCurrent()
+
+        // 用 ETA 区分两份响应：对 3 站 300 秒、对 2 站 30 秒
+        fun detailFor(target: Int, eta: Int) = BusLineDetail(
+            line = forwardDirection,
+            stops = stops,
+            buses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A1234", order = 1, etaSeconds = eta)),
+            targetOrder = target
+        )
+
+        // 3 站的请求挂住
+        fakeRepository.lineDetailResult = Result.success(detailFor(3, 300))
+        repo.lineGates["line_001"] = slow
+        viewModel.selectStop(stops[2])
+        testScheduler.runCurrent()
+
+        // 3 站还没回来，用户又切到 2 站（这次不挂）
+        repo.lineGates.clear()
+        fakeRepository.lineDetailResult = Result.success(detailFor(2, 30))
+        viewModel.selectStop(stops[1])
+        testScheduler.runCurrent()
+        assertEquals(2, viewModel.uiState.value.selectedStop?.order)
+        assertEquals(30, viewModel.uiState.value.live?.buses?.single()?.etaSeconds)
+
+        // 3 站那份现在才回来：不能把卡片内容改回「对 3 站」的那份
+        slow.complete(Unit)
+        testScheduler.runCurrent()
+
+        assertEquals(
+            2,
+            viewModel.uiState.value.selectedStop?.order,
+            "晚回来的旧候车站响应不能覆盖用户最新的选择"
+        )
+        assertEquals(
+            30,
+            viewModel.uiState.value.live?.buses?.single()?.etaSeconds,
+            "卡片显示 2 站，内容就不能是「对 3 站」的预测"
+        )
+    }
+
+    @Test
     fun testScreenResume_refreshesOnlyWhenStale() = runTest(main.dispatcher) {
         var now = 0L
         val repo = CountingLineRepository(fakeRepository.realtime)

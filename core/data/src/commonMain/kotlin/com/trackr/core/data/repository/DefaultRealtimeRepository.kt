@@ -362,15 +362,40 @@ class DefaultRealtimeRepository(
     }
 
     /**
-     * 用「该线路最新快照」覆盖返回值里的 `buses`（**只读，不回写**）。
+     * 把「该线路最新快照」里的**车辆自身状态**合进本次返回的车辆表（**只读快照，不回写**）。
      *
-     * 不管这次是命中哪个 `targetOrder` 的缓存、还是刚拉到的，页面看到的车辆表都是同一份；
-     * 「选中哪一站」只影响 ETA / 距站距离 / 候车站，不影响车辆自身的到站状态。
+     * 必须区分两类字段，否则卡片会串味：
+     *
+     * - **随车走的**（能不能共用最新快照：能）：`order` / `segmentProgress` / `isArrived` /
+     *   坐标 / 车速 / 载客度 / 下一站名。这些只描述车在哪，与用户选中哪一站无关。
+     * - **相对候车站的**（不能共用）：`etaSeconds` / `distanceToTargetMeters` /
+     *   `expectedArrivalTimeText`。上游是按 `targetOrder` 算的（`distanceToWaitStn` 就是
+     *   「到候车站的距离」），把「到 4 站 60 秒」塞进「正在看 3 站」的卡片，就会出现
+     *   「标题写 3 站、时间是对 4 站的」这种错乱。这些字段保留本次请求自己的值。
+     *
+     * 快照里没有的车（新发车 / busId 变了）原样返回它自己的数据。
      */
     private fun BusLineDetail.mergedWithLatestBuses(key: String): BusLineDetail {
         val latest = synchronized(busSnapshotLock) { busSnapshots[key] } ?: return this
         if (latest.buses.isEmpty() || latest.buses === buses) return this
-        return copy(buses = latest.buses)
+        // 车辆集合以最新快照为准：它能命中缓存说明这份响应更旧，
+        // 把「只有旧响应里才有」的车补回来，等于让已经收车的车复活。
+        val ownById = buses.associateBy { it.busId }
+        val merged = latest.buses.map { fresh ->
+            val own = ownById[fresh.busId]
+            if (own == null) {
+                // 这份旧响应里没有它（当时它可能还没发车 / 已过站）：位置用快照，
+                // 相对候车站的预测清掉，不要拿别的时刻的值顶上去
+                fresh.copy(etaSeconds = -1, distanceToTargetMeters = null, expectedArrivalTimeText = null)
+            } else {
+                fresh.copy(
+                    etaSeconds = own.etaSeconds,
+                    distanceToTargetMeters = own.distanceToTargetMeters,
+                    expectedArrivalTimeText = own.expectedArrivalTimeText
+                )
+            }
+        }
+        return copy(buses = merged)
     }
     override suspend fun getTimetable(
         city: TransitCity,

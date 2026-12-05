@@ -178,6 +178,29 @@ class RealtimeRepositoryLineDetailCacheTest {
     }
 
     @Test
+    fun switchingTargetOrder_keepsPerStopEtaOfTheNewStop() = runBlocking {
+        // 车辆**自身**状态（位置 / 站序 / 到站）可以让所有页面共用最新快照，
+        // 但 etaSeconds / distanceToTargetMeters / expectedArrivalTimeText 是「到候车站」的预测，
+        // 只对**算它的那个候车站**成立。混用就会变成「卡片标题写着 4 站、时间是对 3 站的」。
+        provider.busesByCall = listOf(
+            listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A1", order = 3, etaSeconds = 300, distanceToTargetMeters = 800)),
+            listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A1", order = 4, etaSeconds = 60, distanceToTargetMeters = 200))
+        )
+
+        repository.getLineDetail(city, "line_1", targetOrder = 3).getOrThrow()
+        val forFour = repository.getLineDetail(city, "line_1", targetOrder = 4).getOrThrow()
+        assertEquals(60, forFour.buses.single().etaSeconds)
+
+        // 切回 3 站：位置要取最新的（不能倒回 order=3），
+        // 但 ETA 必须是「到 3 站」的那份 300 秒，不能挂着「到 4 站」的 60 秒
+        val backToThree = repository.getLineDetail(city, "line_1", targetOrder = 3).getOrThrow()
+        val bus = backToThree.buses.single()
+        assertEquals(4, bus.order, "位置取最新快照，不能倒回旧采样")
+        assertEquals(300, bus.etaSeconds, "ETA 只属于它自己那个候车站，不能借用别的候车站的值")
+        assertEquals(800, bus.distanceToTargetMeters, "距候车站距离同理")
+    }
+
+    @Test
     fun emptyBusList_doesNotWipeTheSnapshot() = runBlocking {
         // 深夜 / 停运时某次响应没有在途车辆：不能拿空表覆盖，否则切一下候车站就变「没车」
         provider.busesByCall = listOf(
