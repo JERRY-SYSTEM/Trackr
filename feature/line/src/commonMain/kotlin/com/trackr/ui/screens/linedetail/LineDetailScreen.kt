@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -56,7 +57,9 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -204,6 +207,10 @@ fun LineDetailScreen(
 
     val static = state.static
 
+    // 走向条视口的实际尺寸：要把某一站滚到**正中间**，必须知道可视区有多宽 / 多高
+    var railWidthPx by remember { mutableIntStateOf(0) }
+    var railHeightPx by remember { mutableIntStateOf(0) }
+
     // 走向条样式是「我的」里的全局设置，线路页不提供切换入口
     val isHorizontalRail = state.railMode == RailMode.Horizontal
     // 从某个站点点进来：走向条直接跳到那一站，只跳一次。主卡固定在顶部，不会跟着跳走。
@@ -211,6 +218,53 @@ fun LineDetailScreen(
     var didJumpToEntryStop by rememberSaveable { mutableStateOf(false) }
     // 主卡可以收起成一行，把高度让给走向条；收起状态跟着页面保存
     var cardCollapsed by rememberSaveable { mutableStateOf(false) }
+
+    /**
+     * 把 [order] 那一站滚到走向条**正中间**（点「返回追踪站点」用）。
+     *
+     * - 横排：列宽固定 [HorizontalRailColumnWidth]、两端各留 16dp，可直接算出这一站中心的像素位置；
+     *   再减去视口一半就是「让它在中间」的滚动量。
+     * - 竖排：每行高度不固定（有车时会变高），算不出像素位置，改用 LazyListState 的真实测量：
+     *   先 `scrollToItem` 让该项贴顶（`offset == 0`），再往回滚 `视口一半 − 行高一半`。
+     *   `routeRailItems` 的 item 0 是顶部 8dp 内边距，索引要 +1。
+     */
+    suspend fun centerRailOn(order: Int) {
+        val stops = static?.stops ?: return
+        val index = routeRailItemIndex(stops, order)
+        if (isHorizontalRail) {
+            val columnPx = with(density) { HorizontalRailColumnWidth.toPx() }
+            val sidePx = with(density) { 16.dp.toPx() }
+            val centerOfItem = sidePx + index * columnPx + columnPx / 2f
+            val target = (centerOfItem - railWidthPx / 2f).roundToInt().coerceAtLeast(0)
+            stripScrollState.animateScrollTo(target)
+        } else {
+            val itemIndex = index + 1
+            // 不用 animateScrollToItem：它的动画在下一帧才启动，
+            // 之后立刻读 layoutInfo / isScrollInProgress 拿到的还是「没开始滚」的状态，
+            // 于是这里量不到该项、居中静默失效（实测贴在最上面，above=0）。
+            // 直接 scrollToItem：瞬移、同步生效，item 尺寸也已经是最终值。
+            listState.scrollToItem(itemIndex)
+            // scrollToItem 是同步的：调用后 firstVisibleItemIndex 已经是目标项（实测 first=15）
+            val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIndex }
+            if (info != null && railHeightPx > 0) {
+                // 该项此刻贴顶（offset = 0），而视口比一行高得多。
+                // 想让它的中线落在视口中线上，需要**往回滚**（scrollBy 负数 = 内容下移）：
+                // 位移 = 视口一半 − 行高一半。
+                val delta = (railHeightPx / 2f) - (info.size / 2f)
+                if (delta > 0f) listState.scrollBy(-delta)
+            }
+        }
+    }
+
+    // 「返回追踪站点」：切到那一站后把走向条居中。用一个自增的 token 触发，
+    // 连点同一次也能再居中（站序相同、状态没变时 LaunchedEffect 不会重跑）
+    var centerRequest by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(centerRequest, state.railMode) {
+        val request = centerRequest ?: return@LaunchedEffect
+        // 等一帧，确保站表已按新选中站重排
+        withFrameNanos { }
+        centerRailOn(request.second)
+    }
 
     LaunchedEffect(static?.stops, state.entryStopOrder) {
         val stops = static?.stops ?: return@LaunchedEffect
@@ -294,7 +348,13 @@ fun LineDetailScreen(
                     // 「我的」里关掉「显示乘车码按钮」后，底栏这个圆钮和首页悬浮按钮一起消失
                     showTransitCode = state.showTransitCodeButton,
                     onToggleTracking = { onEvent(LineDetailEvent.ToggleTracking) },
-                    onReturnToTrackedStop = { onEvent(LineDetailEvent.ReturnToTrackedStop) },
+                    onReturnToTrackedStop = {
+                        // 先切回被追踪的那一站，再把它滚到走向条正中（token 换一个值，连点也会重新居中）
+                        state.trackedStopElsewhere?.let { tracked ->
+                            onEvent(LineDetailEvent.SelectStop(tracked))
+                            centerRequest = (centerRequest?.first ?: 0) + 1 to tracked.order
+                        }
+                    },
                     onSwitchDirection = { onEvent(LineDetailEvent.SwitchDirection) },
                     onOpenTransitCode = { onEvent(LineDetailEvent.OpenTransitCode) }
                 )
@@ -444,7 +504,10 @@ fun LineDetailScreen(
                                     scrollState = stripScrollState,
                                     onSelectStop = { onEvent(LineDetailEvent.SelectStop(it)) },
                                     onSelectBus = { onEvent(LineDetailEvent.FollowBus(it)) },
-                                    modifier = Modifier.fillMaxWidth()
+                                    // 量出可视宽度：把某一站滚到正中间要用它
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onGloballyPositioned { railWidthPx = it.size.width }
                                 )
                             }
                         } else {
@@ -455,6 +518,8 @@ fun LineDetailScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
+                                    // 量出可视高度：把某一站滚到正中间要用它
+                                    .onGloballyPositioned { railHeightPx = it.size.height }
                             ) {
                                 routeRailItems(
                                     stops = static.stops,

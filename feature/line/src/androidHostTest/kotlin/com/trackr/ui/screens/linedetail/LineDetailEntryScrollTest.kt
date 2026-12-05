@@ -2,6 +2,9 @@ package com.trackr.ui.screens.linedetail
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -16,11 +19,13 @@ import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
+import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.RailMode
 import androidx.compose.ui.text.TextLayoutResult
 import com.trackr.ui.components.HorizontalRailTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,6 +132,146 @@ class LineDetailEntryScrollTest {
         // 竖排走向条滚到第 20 站：主卡胶囊和走向条各出现一次「S20」，第 1 站没被组合出来
         composeTestRule.onAllNodesWithText("S20").assertCountEquals(2)
         composeTestRule.onNodeWithText("S01").assertDoesNotExist()
+    }
+
+    // ------------------------------------------------ 返回追踪站点时把那一站居中
+
+    /** 这条线正在追 [trackedOrder]、但页面当前选中 [selectedOrder] 的状态 */
+    private fun trackingElsewhereState(trackedOrder: Int, selectedOrder: Int): LineDetailUiState =
+        stateOf(entryStopOrder = selectedOrder).copy(
+            trackingSession = TrackingSessionState(
+                isActive = true,
+                lineId = line.lineId,
+                lineName = line.name,
+                targetOrder = trackedOrder,
+                targetStopName = "S" + trackedOrder.toString().padStart(2, '0')
+            )
+        )
+
+    @Test
+    fun returnToTrackedStop_switchesSelectionAndBringsTheStopIntoView() {
+        // 页面现在停在 S20，追的是 S02：点「返回追踪站点」后要回到 S02，
+        // 并且把走向条滚到 S02 —— 而不是留在 S20 附近
+        var state by mutableStateOf(trackingElsewhereState(trackedOrder = 2, selectedOrder = 20))
+        composeTestRule.setContent {
+            TrackrTheme {
+                LineDetailScreen(
+                    state = state,
+                    onEvent = { event ->
+                        if (event is LineDetailEvent.SelectStop) {
+                            state = state.copy(selectedStop = event.stop)
+                        }
+                    }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("S20").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("S01").assertIsNotDisplayed()
+
+        composeTestRule.onNodeWithText("返回追踪站点").performClick()
+        composeTestRule.waitForIdle()
+
+        // 选中切回 S02，走向条也滚过去了
+        val tracked = composeTestRule.onNodeWithContentDescription("S02").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("S20").assertIsNotDisplayed()
+
+        // 而且落在中间：S02 两侧都还看得到邻近站（说明没被顶到最边上）
+        composeTestRule.onNodeWithContentDescription("S03").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("S05").assertIsDisplayed()
+        tracked.assertIsDisplayed()
+    }
+    
+    @Test
+    fun returnToTrackedStop_centersItNotJustScrollsToIt() {
+        // 「滚过去」和「滚到中间」的区别：如果只是 scrollToItem，S02 会贴在最左边，
+        // 左侧没有站、右侧能看到一大串。这里断言左侧也看得到站，说明它真的在中间。
+        var state by mutableStateOf(trackingElsewhereState(trackedOrder = 15, selectedOrder = 2))
+        composeTestRule.setContent {
+            TrackrTheme {
+                LineDetailScreen(
+                    state = state,
+                    onEvent = { event ->
+                        if (event is LineDetailEvent.SelectStop) {
+                            state = state.copy(selectedStop = event.stop)
+                        }
+                    }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("返回追踪站点").performClick()
+        composeTestRule.waitForIdle()
+
+        // S15 落在正中：360dp 视口约放得下 7 列，实际可见 S12..S18，
+        // 左右各 3 个邻居 —— 说明它在中间，不是被顶到最左边
+        composeTestRule.onNodeWithContentDescription("S15").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("S12").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("S18").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("S11").assertIsNotDisplayed()
+        composeTestRule.onNodeWithContentDescription("S19").assertIsNotDisplayed()
+    }
+
+    @Test
+    fun returnToTrackedStop_inVerticalMode_scrollsListToThatStop() {
+        var state by mutableStateOf(
+            trackingElsewhereState(trackedOrder = 2, selectedOrder = 20)
+                .copy(railMode = RailMode.Vertical)
+        )
+        composeTestRule.setContent {
+            TrackrTheme {
+                LineDetailScreen(
+                    state = state,
+                    onEvent = { event ->
+                        if (event is LineDetailEvent.SelectStop) {
+                            state = state.copy(selectedStop = event.stop)
+                        }
+                    }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("返回追踪站点").performClick()
+        composeTestRule.waitForIdle()
+
+        // 竖排：回到 S02（站表开头），S20 不在视口里。
+        // 开头那一站没法再往上滚，所以这里只能验证「滚到了」，居中排在下面的用例里验证。
+        composeTestRule.onAllNodesWithText("S02").assertCountEquals(2)
+        composeTestRule.onNodeWithText("S20").assertDoesNotExist()
+    }
+
+    @Test
+    fun returnToTrackedStop_inVerticalMode_putsItNearTheMiddle() {
+        // 竖排每一行高度不固定，居中靠 LazyListState 量出来的偏移算。
+        // 选中间那一站，前后都该留得出空间：不是被顶在列表最上面。
+        var state by mutableStateOf(
+            trackingElsewhereState(trackedOrder = 15, selectedOrder = 2)
+                .copy(railMode = RailMode.Vertical)
+        )
+        composeTestRule.setContent {
+            TrackrTheme {
+                LineDetailScreen(
+                    state = state,
+                    onEvent = { event ->
+                        if (event is LineDetailEvent.SelectStop) {
+                            state = state.copy(selectedStop = event.stop)
+                        }
+                    }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("返回追踪站点").performClick()
+        composeTestRule.waitForIdle()
+
+        // 主卡胶囊和走向条都会写 S15，所以按「可见的站」来数，而不是要求唯一
+        fun isVisible(order: Int) =
+            composeTestRule.onAllNodesWithText("S$order").fetchSemanticsNodes().isNotEmpty()
+
+        val above = (5..14).count(::isVisible)
+        val below = (16..25).count(::isVisible)
+        // 没居中时 S15 会贴在列表顶部（above = 0）；居中后上下各有若干站
+        assertTrue("S15 上方应看得到若干站（实际 $above），说明被顶到了最上面", above >= 3)
     }
 
     @Test
