@@ -572,6 +572,84 @@ class LineDetailViewModelTest {
     }
 
     @Test
+    fun startTrackingOtherStop_whileTrackingThisLine_replacesInsteadOfAppending() = runTest(main.dispatcher) {
+        // 同一条线已经在追 A 站，现在选中 B 站又点「追踪这班车」：
+        // 会话仓库里这条线只能留一份（否则首页会出现两张「追踪 690路」卡片，
+        // 用户实测已经叠到三张）。
+        val viewModel = createViewModel(targetOrder = 2)
+        testScheduler.runCurrent()
+        assertTrue(viewModel.startTrackingSelectedStop())
+        testScheduler.runCurrent()
+        assertEquals(1, trackingRepository.sessions.value.size)
+
+        viewModel.selectStop(stops[2])
+        testScheduler.runCurrent()
+        assertTrue(viewModel.startTrackingSelectedStop())
+        testScheduler.runCurrent()
+
+        assertEquals(
+            1,
+            trackingRepository.sessions.value.size,
+            "同一条线换站再追踪应该是替换，不能追加出第二份"
+        )
+        assertEquals(3, trackingRepository.sessions.value.single().state.targetOrder)
+    }
+
+    @Test
+    fun startTrackingSameStopTwice_staysTrackedAndKeepsOneSession() = runTest(main.dispatcher) {
+        // 同站再点一次「开始」：start 会把原来那份还回来（不新建）。
+        // 收旧会话时必须排除它，否则一点就把自己停了，按钮又变回「追踪这班车」。
+        val viewModel = createViewModel(targetOrder = 2)
+        testScheduler.runCurrent()
+        assertTrue(viewModel.startTrackingSelectedStop())
+        testScheduler.runCurrent()
+        assertEquals(1, trackingRepository.sessions.value.size)
+
+        assertTrue(viewModel.startTrackingSelectedStop())
+        testScheduler.runCurrent()
+
+        assertEquals(1, trackingRepository.sessions.value.size)
+        assertTrue(viewModel.uiState.value.isTrackingThisStop, "同站再点一次不能把自己停掉")
+    }
+
+    @Test
+    fun startTrackingOtherStop_thatFails_keepsTheExistingSession() = runTest(main.dispatcher) {
+        // 后台不允许起前台服务时会 start 失败：这时不能把原来那份追踪一起收掉，
+        // 否则用户什么都没得到，还丢了正在追的站。
+        val viewModel = createViewModel(targetOrder = 2)
+        testScheduler.runCurrent()
+        assertTrue(viewModel.startTrackingSelectedStop())
+        testScheduler.runCurrent()
+        assertEquals(1, trackingRepository.sessions.value.size)
+
+        trackingController.startResult = false
+        viewModel.selectStop(stops[2])
+        testScheduler.runCurrent()
+        assertFalse(viewModel.startTrackingSelectedStop())
+        testScheduler.runCurrent()
+
+        assertEquals(1, trackingRepository.sessions.value.size, "启动失败时原来的追踪要留着")
+        assertEquals(2, trackingRepository.sessions.value.single().state.targetOrder)
+    }
+
+    @Test
+    fun trackingOtherStop_offersReturnToTrackedStop() = runTest(main.dispatcher) {
+        // 追着 A 站、用户点到 B 站时，底栏按钮要变成「返回追踪站点」而不是又给一个「追踪这班车」
+        val viewModel = createViewModel(targetOrder = 2)
+        testScheduler.runCurrent()
+        assertTrue(viewModel.startTrackingSelectedStop())
+        testScheduler.runCurrent()
+        assertNull(viewModel.uiState.value.trackedStopElsewhere)
+
+        viewModel.selectStop(stops[2])
+        testScheduler.runCurrent()
+
+        val elsewhere = assertNotNull(viewModel.uiState.value.trackedStopElsewhere)
+        assertEquals(2, elsewhere.order, "要能回到真正在追的那一站")
+        assertEquals("人民广场", elsewhere.name)
+    }
+
+    @Test
     fun testAllBusesPassed_fillsNextDepartureFromTimetable() = runTest(main.dispatcher) {
         fakeRepository.lineDetailResult = Result.success(
             BusLineDetail(

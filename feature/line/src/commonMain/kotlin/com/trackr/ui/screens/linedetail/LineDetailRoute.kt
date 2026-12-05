@@ -68,6 +68,9 @@ fun LineDetailRoute(
                         viewModel.startTrackingSelectedStop()
                     }
                 }
+                // 这条线正在追别的站：把选中切回那一站（startTracking 自身也会替换，不会叠出第二份）
+                LineDetailEvent.ReturnToTrackedStop ->
+                    state.trackedStopElsewhere?.let { viewModel.selectStop(it) }
                 LineDetailEvent.ToggleTrackFollowedBus -> {
                     if (state.trackedPinnedBusId != null && state.trackedPinnedBusId == state.followedBusId) {
                         viewModel.stopTracking()

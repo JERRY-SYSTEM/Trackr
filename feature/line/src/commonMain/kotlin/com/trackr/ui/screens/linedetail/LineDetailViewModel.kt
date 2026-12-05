@@ -159,6 +159,22 @@ data class LineDetailUiState(
     val trackedPinnedBusId: String?
         get() = if (isTrackingThisStop) trackingSession.pinnedBusId else null
 
+    /**
+     * 这条线**正在追的是另一站**时，那一站是谁；没在追、或追的就是当前选中站时为 null。
+     *
+     * 底栏据此把按钮换成「返回追踪站点」：同一条线同时只追一站，
+     * 用户在别的站上再点「追踪这班车」只会变成替换，问都不问就换掉正在追的那份太粗暴，
+     * 所以先让他回到原来那一站看看，真想换再在那儿点「结束」。
+     */
+    val trackedStopElsewhere: BusStop?
+        get() {
+            if (!trackingSession.isActive) return null
+            if (static == null || trackingSession.lineId != static.line.lineId) return null
+            val trackedOrder = trackingSession.targetOrder
+            if (trackedOrder <= 0 || trackedOrder == selectedStop?.order) return null
+            return static.stops.firstOrNull { it.order == trackedOrder }
+        }
+
     /** 单车跟随里正在看的这辆车还能不能「追这辆车」：要有候车站，且车还没开过它 */
     val canTrackFollowedBus: Boolean
         get() {
@@ -420,7 +436,12 @@ class LineDetailViewModel(
     }
 
     /**
-     * 开始追踪 [line] 上的 [targetStop]（替换掉正在进行的追踪）。
+     * 开始追踪 [line] 上的 [targetStop]。
+     *
+     * **替换而不是追加**：同一条线同时只追一站。以前直接 [TrackingController.start]，
+     * 它在「同一个目标」相同时才替换，同一条线的**不同站**算不同目标 → 各加一份，
+     * 首页就会叠出「追踪 690路 · 东桥站」「· 文笔塔公园站」「· 顶溪头站」三张卡片。
+     *
      * @return 是否启动成功（后台不允许启动前台服务时为 false）
      */
     fun startTracking(
@@ -429,25 +450,46 @@ class LineDetailViewModel(
         totalStops: Int,
         alertThresholdStops: Int,
         pinnedBus: LiveBus? = null
-    ): Boolean = trackingController.start(
-        TrackingTarget.SingleLine(
-            cityId = cityId,
-            lineId = line.lineId,
-            lineName = line.displayLineName,
-            lineNo = line.lineNo,
-            endStopName = line.endStop,
-            targetStopId = targetStop.stopId,
-            targetStopName = targetStop.name,
-            targetOrder = targetStop.order,
-            totalStops = totalStops,
-            alertThresholdStops = alertThresholdStops,
-            source = line.source,
-            mygolbsCityCode = line.mygolbsCityCode,
-            direction = line.direction,
-            pinnedBusId = pinnedBus?.busId.orEmpty(),
-            pinnedPlate = pinnedBus?.let { sanitizePlateOrFleetNo(it.plateOrFleetNo) }.orEmpty()
+    ): Boolean {
+        // 先记下这条线现有几份追踪：新开成功后再收掉它们，
+        // 反过来「先停后启」的话，后台不允许起前台服务时用户会白白丢掉原来那份追踪。
+        val previous = trackingRepository.sessions.value.filter { it.stateForLine(line.lineId) != null }
+        val started = trackingController.start(
+            TrackingTarget.SingleLine(
+                cityId = cityId,
+                lineId = line.lineId,
+                lineName = line.displayLineName,
+                lineNo = line.lineNo,
+                endStopName = line.endStop,
+                targetStopId = targetStop.stopId,
+                targetStopName = targetStop.name,
+                targetOrder = targetStop.order,
+                totalStops = totalStops,
+                alertThresholdStops = alertThresholdStops,
+                source = line.source,
+                mygolbsCityCode = line.mygolbsCityCode,
+                direction = line.direction,
+                pinnedBusId = pinnedBus?.busId.orEmpty(),
+                pinnedPlate = pinnedBus?.let { sanitizePlateOrFleetNo(it.plateOrFleetNo) }.orEmpty()
+            )
         )
-    )
+        if (started) {
+            // 同站重复点「开始」时，start 会把**原来那份**直接还回来（不新建）。
+            // 那份就是当前有效的追踪，不能当旧会话收掉，否则一点就把自己停了。
+            val current = trackingRepository.sessions.value
+                .filter { it.stateForLine(line.lineId) != null }
+                .maxByOrNull { it.generation }
+            previous.forEach { session ->
+                if (session.sessionId == current?.sessionId) return@forEach
+                if (session.watchTarget != null) {
+                    trackingController.removeWatchLine(session.sessionId, line.lineId)
+                } else {
+                    trackingController.stopTracking(session.sessionId)
+                }
+            }
+        }
+        return started
+    }
 
     /**
      * 追踪当前候车站（底栏主按钮）。提前几站提醒先固定 [DEFAULT_ALERT_THRESHOLD_STOPS]，

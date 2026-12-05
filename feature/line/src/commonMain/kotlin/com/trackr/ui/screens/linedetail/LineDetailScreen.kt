@@ -38,6 +38,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -88,6 +89,7 @@ import com.trackr.core.designsystem.resources.action_retry
 import com.trackr.core.designsystem.resources.action_unfavorite
 import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_clock
+import com.trackr.core.designsystem.resources.ic_my_location
 import com.trackr.core.designsystem.resources.ic_play
 import com.trackr.core.designsystem.resources.ic_qr_code
 import com.trackr.core.designsystem.resources.ic_star
@@ -117,6 +119,7 @@ import com.trackr.feature.line.resources.line_detail_reverse
 import com.trackr.feature.line.resources.line_detail_stop_count
 import com.trackr.feature.line.resources.line_detail_switching
 import com.trackr.feature.line.resources.line_detail_timetable
+import com.trackr.feature.line.resources.line_detail_back_to_tracked
 import com.trackr.feature.line.resources.line_detail_track_this
 import com.trackr.ui.components.message.HostMessage
 import com.trackr.ui.components.message.UserMessageHost
@@ -165,6 +168,9 @@ sealed interface LineDetailEvent {
     ) : LineDetailEvent
     /** 底栏主按钮：追踪这班车 / 结束追踪 */
     data object ToggleTracking : LineDetailEvent
+
+    /** 底栏「返回追踪站点」：滚到并选中正在追踪的那一站 */
+    data object ReturnToTrackedStop : LineDetailEvent
     /** 单车跟随里的「追这辆车」/「结束」（issue #52 下车提醒：只追这一辆到当前候车站） */
     data object ToggleTrackFollowedBus : LineDetailEvent
     /** 底栏乘车码：一点就开默认渠道，「每次询问」才弹选择 */
@@ -278,6 +284,9 @@ fun LineDetailScreen(
             if (static != null) {
                 LineBottomBar(
                     isTracking = state.isTrackingThisStop,
+                    // 同一条线正在追**别的站**：主按钮换成「返回追踪站点」，
+                    // 而不是又给一个「追踪这班车」（那样一点就悄悄把正在追的那站替换掉了）
+                    trackedStopName = state.trackedStopElsewhere?.name,
                     canTrack = state.selectedStop != null && state.live != null,
                     // 没有反向线路（单程 / 环线 / 上游缺数据）就不占位；lineId 为空同样当没有
                     canSwitchDirection = static.reverseDirection?.lineId?.isNotBlank() == true,
@@ -285,6 +294,7 @@ fun LineDetailScreen(
                     // 「我的」里关掉「显示乘车码按钮」后，底栏这个圆钮和首页悬浮按钮一起消失
                     showTransitCode = state.showTransitCodeButton,
                     onToggleTracking = { onEvent(LineDetailEvent.ToggleTracking) },
+                    onReturnToTrackedStop = { onEvent(LineDetailEvent.ReturnToTrackedStop) },
                     onSwitchDirection = { onEvent(LineDetailEvent.SwitchDirection) },
                     onOpenTransitCode = { onEvent(LineDetailEvent.OpenTransitCode) }
                 )
@@ -765,16 +775,24 @@ private fun rememberLineDetail(static: LineStatic, live: LineLive?): BusLineDeta
 @Composable
 private fun LineBottomBar(
     isTracking: Boolean,
+    /** 这条线正在追、但不是当前选中站时，那一站的站名；null = 没有这种冲突 */
+    trackedStopName: String?,
     canTrack: Boolean,
     canSwitchDirection: Boolean,
     isSwitchingDirection: Boolean,
     showTransitCode: Boolean,
     onToggleTracking: () -> Unit,
+    /** 「返回追踪站点」：滚回并选中正在追踪的那一站 */
+    onReturnToTrackedStop: () -> Unit,
     onSwitchDirection: () -> Unit,
     onOpenTransitCode: () -> Unit
 ) {
     val switchDirectionLabel = stringResource(LineRes.string.line_detail_reverse)
     val switchingDirectionLabel = stringResource(LineRes.string.line_detail_switching)
+    // 追着 A 站、用户点到了 B 站：主按钮变成「返回追踪站点」。
+    // 不给他第二个「追踪这班车」——那条线同时只追一站，再点只会把 A 站那份替换掉，
+    // 而用户往往只是想看一眼 B 站，没打算换。想换就回到 A 站点「结束」再回来开。
+    val returningToTracked = trackedStopName != null
     // 上圆角用 background 画，不用 Surface 的 shape：shape 会 clip 整层，
     // 底下的按钮在某些环境里会收不到点击（站点页同样处理）
     Box(
@@ -806,6 +824,29 @@ private fun LineBottomBar(
                 ) {
                     Text(
                         text = stringResource(Res.string.action_end_tracking),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            } else if (returningToTracked) {
+                FilledTonalButton(
+                    onClick = onReturnToTrackedStop,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                ) {
+                    Icon(
+                        // 不是「开始」而是「回到正在追的那一站」，用定位图标
+                        imageVector = vectorResource(Res.drawable.ic_my_location),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(LineRes.string.line_detail_back_to_tracked),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
