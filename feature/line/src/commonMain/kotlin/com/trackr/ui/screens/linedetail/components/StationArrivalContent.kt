@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.resources.ic_my_location
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.theme.busColors
@@ -54,6 +56,7 @@ import com.trackr.feature.line.resources.Res as LineRes
 import com.trackr.feature.line.resources.line_station_buses_on_line
 import com.trackr.feature.line.resources.line_station_collapse_card
 import com.trackr.feature.line.resources.line_station_expand_card
+import com.trackr.feature.line.resources.line_station_locate
 import com.trackr.feature.line.resources.line_station_no_buses
 import com.trackr.feature.line.resources.line_station_order
 import com.trackr.feature.line.resources.line_station_pick_stop
@@ -68,6 +71,9 @@ import org.jetbrains.compose.resources.vectorResource
 /** 主卡内的测试标签 */
 internal object StationArrivalTags {
     const val PICK_STOP = "line_stop_pick_chip"
+
+    /** 间隔线下方的「滚到当前选中站」按钮 */
+    const val LOCATE = "line_stop_locate"
 }
 
 /**
@@ -91,6 +97,8 @@ fun StationArrivalContent(
     isTrackingActive: Boolean,
     onPickStop: () -> Unit,
     onOpenBusList: () -> Unit,
+    /** 把走向条滚到当前选中站（间距线下方左侧的定位按钮）；null = 不显示按钮 */
+    onLocateSelected: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     now: LocalTime? = null,
     collapsed: Boolean = false,
@@ -252,6 +260,25 @@ fun StationArrivalContent(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 定位按钮：点一下把走向条滚到当前选中站（和底栏「换向 / 乘车码」同一个圆钮样式）
+            if (onLocateSelected != null) {
+                // 和底栏「换向 / 乘车码」同一个圆钮：FilledTonalIconButton + CircleShape，
+                // 尺寸按卡片内空间收一档（底栏 52dp/24dp，这里 40dp/20dp）
+                FilledTonalIconButton(
+                    onClick = onLocateSelected,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag(StationArrivalTags.LOCATE),
+                ) {
+                    Icon(
+                        imageVector = vectorResource(Res.drawable.ic_my_location),
+                        contentDescription = stringResource(LineRes.string.line_station_locate),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             Text(
                 text = followingText.orEmpty(),
                 fontSize = 13.sp,

@@ -13,7 +13,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.performScrollTo
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDirection
@@ -22,6 +24,7 @@ import com.trackr.core.model.LiveBus
 import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.RailMode
 import androidx.compose.ui.text.TextLayoutResult
+import com.trackr.ui.screens.linedetail.components.StationArrivalTags
 import com.trackr.ui.components.HorizontalRailTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -272,6 +275,38 @@ class LineDetailEntryScrollTest {
         val below = (16..25).count(::isVisible)
         // 没居中时 S15 会贴在列表顶部（above = 0）；居中后上下各有若干站
         assertTrue("S15 上方应看得到若干站（实际 $above），说明被顶到了最上面", above >= 3)
+    }
+
+    // ------------------------------------------------ 间隔线下方的「定位到当前站」按钮
+
+    @Test
+    fun locateButton_scrollsRailBackToSelectedStop() {
+        // 从第 20 站进来（走向条已停在 S20），再把横条滑到最左端，
+        // 然后点主卡间隔线下方的定位圆钮：应当滚回 S20 并让它在中间。
+        show(stateOf(entryStopOrder = 20))
+        composeTestRule.onNodeWithContentDescription("S20").assertIsDisplayed()
+
+        // 滑到最左：S20 离开视野
+        composeTestRule.onNodeWithTag(HorizontalRailTags.ROOT).performTouchInput {
+            swipeRight(startX = centerX, endX = width * 4f)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription("S20").assertIsNotDisplayed()
+
+        composeTestRule.onNodeWithTag(StationArrivalTags.LOCATE).performClick()
+        composeTestRule.waitForIdle()
+
+        // 定位回来了，而且居中：左右都看得到邻居
+        composeTestRule.onNodeWithContentDescription("S20").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("S17").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("S23").assertIsDisplayed()
+    }
+
+    @Test
+    fun locateButton_isShownInStationCard() {
+        show(stateOf(entryStopOrder = 20))
+
+        composeTestRule.onNodeWithTag(StationArrivalTags.LOCATE).assertIsDisplayed()
     }
 
     @Test

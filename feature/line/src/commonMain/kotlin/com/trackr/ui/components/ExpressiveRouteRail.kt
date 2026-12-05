@@ -61,7 +61,6 @@ import com.trackr.core.model.sanitizePlateOrFleetNo
 import com.trackr.feature.line.resources.Res as LineRes
 import com.trackr.feature.line.resources.line_arrived
 import com.trackr.feature.line.resources.line_rail_bus
-import com.trackr.feature.line.resources.line_rail_waiting
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -509,21 +508,7 @@ private fun VerticalTimelineRow(
                         else -> MaterialTheme.colorScheme.onSurface
                     }
                 )
-                if (isSelected) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    ) {
-                        Text(
-                            text = stringResource(LineRes.string.line_rail_waiting),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    }
-                }
+
             }
 
             // 状态附注（如“响应式停靠”）或地铁换乘

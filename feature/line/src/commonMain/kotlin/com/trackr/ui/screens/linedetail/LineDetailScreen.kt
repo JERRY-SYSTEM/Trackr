@@ -475,6 +475,14 @@ fun LineDetailScreen(
                                         }
                                     }
                                 },
+                                // 间隔线下方的定位按钮：把走向条滚到当前选中站（居中），
+                                // 和「返回追踪站点」用同一套滚动，不另写一份
+                                onLocateSelected = {
+                                    val order = state.selectedStop?.order
+                                    if (order != null) {
+                                        centerRequest = (centerRequest?.first ?: 0) + 1 to order
+                                    }
+                                },
                                 modifier = if (isHorizontalRail) Modifier else Modifier.heightIn(max = cardMaxHeight),
                                 // 横排整页一起滚：主卡不限高，卡内也不再滚一层，否则手势被主卡吃掉、页面滚不动
                                 scrollable = !isHorizontalRail,
@@ -737,6 +745,8 @@ private fun HeroCard(
     static: LineStatic,
     onEvent: (LineDetailEvent) -> Unit,
     onPickStop: () -> Unit,
+    /** 间隔线下方的定位按钮：把走向条滚到当前选中站 */
+    onLocateSelected: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     scrollable: Boolean = true,
     collapsed: Boolean = false,
@@ -779,6 +789,7 @@ private fun HeroCard(
                     isTrackingActive = state.isTrackingThisStop,
                     onPickStop = onPickStop,
                     onOpenBusList = { onEvent(LineDetailEvent.OpenBusList) },
+                    onLocateSelected = onLocateSelected,
                     collapsed = isCollapsed,
                     onToggleCollapsed = onToggleCollapsed
                 )

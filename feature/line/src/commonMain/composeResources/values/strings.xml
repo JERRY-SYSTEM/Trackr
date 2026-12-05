@@ -99,6 +99,7 @@
     <string name="line_station_order">第 %1$s 站</string>
     <string name="line_station_buses_on_line">全线 %1$s 辆车在途 · 查看</string>
     <string name="line_station_no_buses">全线暂无在途车辆</string>
+    <string name="line_station_locate">定位到当前站点</string>
     <string name="line_station_pick_stop">选择候车站</string>
     <string name="line_station_change_stop">换上车站</string>
     <string name="line_station_tracking">追踪中</string>
