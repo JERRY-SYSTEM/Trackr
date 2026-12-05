@@ -111,11 +111,13 @@ class MygolbsTransitProvider(
 
         // 同名站可能对应两个物理站台（马路两侧各一个），这里按坐标把它们分开返回：
         // 站点页的「换向」就是在这些站台之间切换。
-        val platforms = runCatching {
-            mygolbsClient.getStopPlatforms(city.cityName, cleanName)
-        }.getOrNull()
+        // 这里以前是 runCatching{...}.getOrNull()：网络一失败就变成 null，
+        // 页面于是显示「这个站台暂时没有实时线路」—— 把「断网」说成「这站没有线路」，误导用户。
+        // 现在让异常照常往上抛，由 ViewModel 统一显示「获取站点信息失败」，
+        // 只有真的查到了、但确实没有线路时才返回空列表。
+        val platforms = mygolbsClient.getStopPlatforms(city.cityName, cleanName)
 
-        if (platforms.isNullOrEmpty() || platforms.all { it.isPureSubwayStation }) {
+        if (platforms.isEmpty() || platforms.all { it.isPureSubwayStation }) {
             return emptyList()
         }
 

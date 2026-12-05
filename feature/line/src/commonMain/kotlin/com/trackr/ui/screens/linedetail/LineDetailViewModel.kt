@@ -8,6 +8,7 @@ import com.trackr.core.data.repository.FavoritesRepository
 import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.TrackingRepository
+import com.trackr.core.domain.error.UserFacingError
 import com.trackr.core.domain.arrival.ArrivalText
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.domain.platform.Announcer
@@ -659,7 +660,8 @@ class LineDetailViewModel(
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        errorMessage = "获取实时公交数据失败：${ex.message ?: "网络异常"}"
+                        // 只给一句人话：以前把 ex.message 拼进去，断网时会显示 UnknownHostException + 接口地址
+                        errorMessage = UserFacingError.message(ex, action = "获取实时公交数据")
                     )
                 }
             }
@@ -1072,7 +1074,9 @@ class LineDetailViewModel(
                 .onSuccess { tb ->
                     _uiState.update { it.copy(timetable = tb, isTimetableSheetOpen = true) }
                 }.onFailure { ex ->
-                    _uiState.update { it.copy(errorMessage = "获取发车时刻表失败：${ex.message ?: "无班表"}") }
+                    _uiState.update {
+                        it.copy(errorMessage = UserFacingError.message(ex, action = "获取发车时刻表"))
+                    }
                 }
         }
     }
@@ -1126,7 +1130,7 @@ class LineDetailViewModel(
                 postMessage("已设好定时提醒：${reminder.formatTime()}（${reminder.formatRepeatSummary()}）")
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                postMessage(error.message ?: "提醒保存失败，请重试")
+                postMessage(UserFacingError.message(error, action = "保存提醒"))
             }
         }
     }

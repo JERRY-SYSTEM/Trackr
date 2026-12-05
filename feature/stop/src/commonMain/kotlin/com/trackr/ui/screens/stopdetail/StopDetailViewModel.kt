@@ -7,6 +7,7 @@ import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.TrackingRepository
 import com.trackr.core.data.repository.UserLocationStore
+import com.trackr.core.domain.error.UserFacingError
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.domain.platform.ExternalMapApp
 import com.trackr.core.domain.platform.ExternalMapNavigator
@@ -343,7 +344,8 @@ class StopDetailViewModel(
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        errorMessage = err.message ?: "获取站点信息失败，请重试"
+                        // 只给一句人话，不把异常信息（主机名 / 堆栈）显示给用户
+                        errorMessage = UserFacingError.message(err, action = "获取站点信息")
                     )
                 }
             }

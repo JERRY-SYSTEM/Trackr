@@ -53,8 +53,8 @@ class ExpressiveRouteRailUiTest {
         composeTestRule.onNodeWithText("汉口路").assertIsDisplayed()
         composeTestRule.onNodeWithText("人民广场").assertIsDisplayed()
         composeTestRule.onNodeWithText("上海体育馆").assertIsDisplayed()
-        // 「候车中」标签已按用户要求移除：候车（选中）和追踪是两件事，不该混成一个标签
-        composeTestRule.onNodeWithText("候车中").assertDoesNotExist()
+        // 选中站（人民广场）带「候车中」标签：竖排里没有横排那种空间限制，站名旁边一个标签更好认
+        composeTestRule.onNodeWithText("候车中").assertIsDisplayed()
 
         // 点击第三站（上海体育馆）触发站台选择
         composeTestRule.onNodeWithText("上海体育馆").performClick()

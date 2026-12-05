@@ -7,6 +7,7 @@ import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.domain.platform.BoardingTraceLog
 import com.trackr.core.domain.platform.LocationSource
 import com.trackr.core.domain.math.NearbyLocationPolicy
+import com.trackr.core.domain.error.UserFacingError
 import com.trackr.core.model.EngineMode
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCodeProvider
@@ -212,7 +213,7 @@ class MeViewModel(
                     reminderRepository.toggleReminder(event.id, event.enabled)
                 } catch (error: Exception) {
                     if (error is kotlinx.coroutines.CancellationException) throw error
-                    notices.post(error.message ?: "提醒更新失败，请重试")
+                    notices.post(UserFacingError.message(error, action = "更新提醒"))
                 }
             }
             is MeEvent.SetLiveNotificationEnabled -> settings.setLiveNotificationEnabled(event.enabled)

@@ -3,6 +3,7 @@ package com.trackr.ui.screens.me
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.trackr.core.domain.platform.ReminderAlarms
+import com.trackr.core.domain.error.UserFacingError
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.data.repository.IScheduledReminderRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,7 +131,7 @@ class ReminderEditViewModel(
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 _uiState.update { it.copy(saving = false) }
-                addMessage(error.message ?: "提醒保存失败，请重试")
+                addMessage(UserFacingError.message(error, action = "保存提醒"))
             }
         }
     }
