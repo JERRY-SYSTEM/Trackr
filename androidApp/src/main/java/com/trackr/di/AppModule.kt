@@ -108,6 +108,7 @@ val appModule: Module = module {
             store = get(),
             favoritesRepository = get(),
             writeScope = get(AppScopeQualifier),
+            fetchScope = get(AppScopeQualifier),
             nearbyLocationGate = get()
         )
     }

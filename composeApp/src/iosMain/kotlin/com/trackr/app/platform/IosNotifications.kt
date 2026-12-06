@@ -56,11 +56,11 @@ class IosNotifications(private val scope: CoroutineScope, private val state: Rem
         scheduleLocked(reminder, restoring = false)
     }
 
-    private suspend fun scheduleLocked(reminder: ScheduledReminder, restoring: Boolean) {
+    private suspend fun scheduleLocked(reminder: ScheduledReminder, restoring: Boolean, reloadTriggers: Boolean = true) {
         val ids = identifiers(reminder.id)
         center.removePendingNotificationRequestsWithIdentifiers(ids)
         center.removeDeliveredNotificationsWithIdentifiers(ids)
-        triggers = state.loadAll()
+        if (reloadTriggers) triggers = state.loadAll()
         if (!reminder.enabled) {
             state.remove(reminder.id)
             triggers = triggers - reminder.id
@@ -75,10 +75,15 @@ class IosNotifications(private val scope: CoroutineScope, private val state: Rem
         }
         val content = UNMutableNotificationContent().apply {
             setTitle("乘车提醒 · ${reminder.lineName}")
-            setBody("${reminder.targetStopName}，打开追客查看实时到站并开始追踪")
+            val bodyStop = reminder.targetStopName.ifBlank { reminder.lineName }
+            setBody("${bodyStop}，打开追客查看实时到站并开始追踪")
             setSound(UNNotificationSound.defaultSound())
-            setUserInfo(mapOf("url" to DeepLinkUris.line(reminder.cityId, reminder.lineId,
-                reminder.dataSourceType, reminder.targetStopId, reminder.targetOrder, reminder.lineName)))
+            val url = reminder.routeGroupId?.takeIf { it.isNotBlank() }?.let(DeepLinkUris::route)
+                ?: DeepLinkUris.line(
+                    reminder.cityId, reminder.lineId,
+                    reminder.dataSourceType, reminder.targetStopId, reminder.targetOrder, reminder.lineName
+                )
+            setUserInfo(mapOf("url" to url))
         }
         val days = reminder.daysOfWeek.sorted().ifEmpty { listOf(0) }
         var earliest: Long? = null
@@ -131,9 +136,10 @@ class IosNotifications(private val scope: CoroutineScope, private val state: Rem
                 center.removePendingNotificationRequestsWithIdentifiers(pending.map { it.identifier }.filter {
                     it.startsWith("reminder.") && it !in keep
                 })
+                triggers = state.loadAll()
                 reminders.forEach { reminder ->
                     currentCoroutineContext().ensureActive()
-                    try { scheduleLocked(reminder, restoring = true) }
+                    try { scheduleLocked(reminder, restoring = true, reloadTriggers = false) }
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { /* Retry on the next activation; never invent a successful schedule. */ }
                 }

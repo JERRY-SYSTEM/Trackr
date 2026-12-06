@@ -582,8 +582,9 @@ private fun VerticalTimelineRow(
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
+                    val shortPlate = remember(bus.plateOrFleetNo) { formatBusChipShortText(bus.plateOrFleetNo) }
                     Text(
-                        text = if (bus.isArrived) stringResource(LineRes.string.line_arrived) else formatBusChipShortText(bus.plateOrFleetNo),
+                        text = if (bus.isArrived) stringResource(LineRes.string.line_arrived) else shortPlate,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (bus.isArrived) Color.White else busColors.busChipContent
