@@ -26,6 +26,7 @@ import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.RailMode
 import androidx.compose.ui.text.TextLayoutResult
 import com.trackr.ui.components.HorizontalRailTags
+import com.trackr.ui.screens.linedetail.components.StationArrivalTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -333,6 +334,33 @@ class LineDetailEntryScrollTest {
         assertTrue("定位钮被挤出屏幕", locate.left >= root.left - 0.5f && locate.right <= root.right + 0.5f)
         // 主按钮仍在（被 weight 压缩但不能消失）
         composeTestRule.onNodeWithText("追踪这班车").assertExists()
+    }
+
+    // ------------------------------------------------ 分隔线下方那一段的留白
+
+    @Test
+    fun sectionBelowDivider_hasEqualCompactGapAboveAndBelow() {
+        // 分隔线以下只剩一行文字 + 一个按钮，内容很轻，原来上下各 16dp 显得空、卡片偏高。
+        // 现在上下各 10dp，而且两边必须相等（否则又会出现「贴着分隔线、离底边很远」的观感）。
+        // 直接量像素：上 = 文字行顶 − 分隔线底；下 = 卡片底 − 文字行底。
+        show(stateOf(entryStopOrder = 23))
+
+        val divider = composeTestRule.onNodeWithTag(StationArrivalTags.DIVIDER)
+            .fetchSemanticsNode().boundsInRoot
+        // 量「整行」而不是里面的文字/按钮：后者自带内边距，量出来会偏
+        val row = composeTestRule.onNodeWithTag(StationArrivalTags.NEXT_BUS_ROW)
+            .fetchSemanticsNode().boundsInRoot
+
+        val above = row.top - divider.bottom
+
+        // 卡片底边：真的量出来，不是拿 10dp 反推（那样等于没验）
+        val card = composeTestRule.onNodeWithTag("line_hero_card")
+            .fetchSemanticsNode().boundsInRoot
+        val below = card.bottom - row.bottom
+
+        assertEquals("分隔线到这一行应留 10dp（实测 $above）", 10f, above, 0.5f)
+        assertEquals("上下留白要一样（上 $above / 下 $below）", above, below, 0.5f)
+        assertTrue("卡片底边应包住这一行（card=${card.bottom} row=${row.bottom}）", card.bottom > row.bottom)
     }
 
     @Test

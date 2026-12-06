@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,16 +71,23 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * 分隔线与底行之间的留白。
+ * 分隔线与底行之间的留白，**同时也是底行到卡片底边的留白**。
  *
- * 等于卡片自身的 padding(16.dp)：这样底行到分隔线、到卡片底边的距离一样，看着才居中。
+ * 分隔线以下只剩一行文字和一个按钮，内容很轻，用不着一整块 padding(16.dp) 的空白，
+ * 所以上下各收成 10dp（仍然两边相等，看着还是居中）。
+ * 卡片本身的内边距改成「上 16dp、下 SectionPadding」，见下方 Column。
  */
-private val SectionPadding = 16.dp
+private val SectionPadding = 10.dp
 
 /** 主卡内的测试标签 */
 internal object StationArrivalTags {
     const val PICK_STOP = "line_stop_pick_chip"
 
+    /** 分隔线（测试里用来量它下面那段的上下留白） */
+    const val DIVIDER = "line_stop_divider"
+
+    /** 分隔线下方那一行（「下一辆 …」+ 车辆数按钮） */
+    const val NEXT_BUS_ROW = "line_stop_next_bus_row"
 }
 
 /**
@@ -167,7 +175,8 @@ fun StationArrivalContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            // 下边距和分隔线下方那段留白用同一个值，最后一段看着才上下对称
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = SectionPadding)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -259,13 +268,18 @@ fun StationArrivalContent(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+            modifier = Modifier.testTag(StationArrivalTags.DIVIDER)
+        )
 
         // 这一段里只有文字和一个按钮，高度差不大，原来的 CenterVertically 就够用；
         // 上下留白也一样（都靠 SectionPadding / 卡片 padding），整段看着居中。
         Spacer(modifier = Modifier.height(SectionPadding))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(StationArrivalTags.NEXT_BUS_ROW),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -277,9 +291,12 @@ fun StationArrivalContent(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            // TextButton 默认最小高度 48dp，比这一行文字高得多（也比上下 10dp 的留白高），
+            // 会把整行撑起来、让分隔线到文字的空白变成 14dp。压到 32dp，留白才是真的 10dp。
             TextButton(
                 onClick = onOpenBusList,
                 contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.heightIn(min = 32.dp),
             ) {
                 Text(
                     text = if (buses.isNotEmpty()) stringResource(LineRes.string.line_station_buses_on_line, buses.size) else stringResource(LineRes.string.line_station_no_buses),
