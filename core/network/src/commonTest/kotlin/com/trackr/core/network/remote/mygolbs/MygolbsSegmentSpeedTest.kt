@@ -115,14 +115,37 @@ class MygolbsSegmentSpeedTest {
     }
 
     @Test
-    fun stoppedBusesShareSegmentSpeed_notTheirOwnSpeed() = runBlocking {
-        // 这是「路段速度」而不是「车辆速度」的关键证据：
-        // 实测厦门快2路有 8 辆 statusType=0（停在站台 6~46 米内、实际速度接近 0），
-        // 但它们仍然拿到 39~52 km/h —— 因为那是**这一段的通行速度**，不是车的瞬时速度。
+    fun stoppedBus_hidesSpeed_insteadOfShowingSegmentSpeed() = runBlocking {
+        // speedlist 是「这一段路的通行速度」，不是这辆车的瞬时速度。
+        // 实测厦门快2路有 8 辆车停在站台 6~46 米内（statusType=0、实际速度≈0），
+        // 却拿到了 39~52 km/h —— 停站的车显示 48 km/h 会误导用户。
+        // 所以只有**真正在途**的车才带速度。
         val json = realtime(
-            // 两辆都「已到站」，同在第 2 段（index=1）
+            // 第 1 辆已到站（statusType=0），第 2 辆在途（statusType=1），同一段
             """{"busNumber":"闽A11111","index":1,"statusType":"0","stationName":"城南站"}""",
-            """{"busNumber":"闽B22222","index":1,"statusType":"0","stationName":"城南站"}""",
+            """{"busNumber":"闽B22222","index":1,"statusType":"1","stationName":"工业集中区站"}""",
+            speedlist = """[{"co":"green","speed":811.0},{"co":"green","speed":868.0}]"""
+        )
+
+        val buses: List<com.trackr.core.model.LiveBus> =
+            client(json).getLineDetail("mg:350200:厦门市:快2路:1", targetOrder = 5).buses
+
+        val stopped = buses.single { it.busId == "闽A11111" }
+        val moving = buses.single { it.busId == "闽B22222" }
+
+        assertEquals(true, stopped.isArrived, "这辆应判为已到站")
+        assertEquals(0.0, stopped.speedKmh, 0.0, "停站的车不显示速度")
+
+        assertEquals(false, moving.isArrived, "这辆在途")
+        assertEquals(52.08, moving.speedKmh, 0.01, "在途的车显示它所在路段的速度")
+    }
+
+    @Test
+    fun twoMovingBusesOnSameSegment_shareSpeed() = runBlocking {
+        // 在途车之间仍是路段级数据：同一段的两辆在途车会显示同一个值（源粒度如此）
+        val json = realtime(
+            """{"busNumber":"闽A11111","index":1,"statusType":"1","stationName":"城南站"}""",
+            """{"busNumber":"闽B22222","index":1,"statusType":"1","stationName":"城南站"}""",
             speedlist = """[{"co":"green","speed":811.0},{"co":"green","speed":868.0}]"""
         )
 
@@ -130,16 +153,10 @@ class MygolbsSegmentSpeedTest {
             client(json).getLineDetail("mg:350200:厦门市:快2路:1", targetOrder = 5).buses
 
         assertEquals(2, buses.size)
-        // 两辆停着的车拿到同一个值（52.1 km/h）——如果是逐车速度，停着的车应该是 0
         buses.forEach { bus ->
-            assertEquals(52.08, bus.speedKmh, 0.01, "${bus.busId} 取的是路段速度")
+            assertEquals(52.08, bus.speedKmh, 0.01, "${bus.busId} 应取所在路段速度")
         }
-        assertTrue(
-            buses[0].speedKmh == buses[1].speedKmh,
-            "两辆同段车必须同速（路段级数据）"
-        )
     }
-
     @Test
     fun zeroSpeedInList_isTreatedAsUnknown() = runBlocking {
         // 上游偶尔给 speed=0（车停着/数据缺失），不能变成 0 km/h 的「有效」值

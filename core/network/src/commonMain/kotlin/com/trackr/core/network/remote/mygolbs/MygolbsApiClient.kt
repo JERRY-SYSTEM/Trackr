@@ -1692,8 +1692,11 @@ class MygolbsApiClient(
                     isArrived = isArrived,
                     wgsLat = bLat,
                     wgsLng = bLng,
-                    // 用这辆车所在站序去取「它正走的那一段」的路况速度；取不到就是 0（UI 不显示）
-                    speedKmh = segmentSpeedKmh.getOrElse(bIndex) { 0.0 },
+                    // 车速只在**车辆真正在途**时给：
+                    // speedlist 是「这一段路的通行速度」，不是这辆车的瞬时速度。实测有 8 辆车
+                    // 停在站台 6~46 米内（statusType=0，实际速度接近 0），却拿到了 39~52 km/h。
+                    // 停站的车显示 48 km/h 会误导用户，所以 isArrived 时给 0（UI 侧 > 0 才显示）。
+                    speedKmh = if (isArrived) 0.0 else segmentSpeedKmh.getOrElse(bIndex) { 0.0 },
                     capacityLevel = -1,
                     distanceToTargetMeters = distanceMap[busNumber],
                     etaSeconds = etaSeconds,
