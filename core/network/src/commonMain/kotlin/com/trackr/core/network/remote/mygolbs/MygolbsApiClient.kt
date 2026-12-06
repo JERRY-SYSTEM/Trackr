@@ -1338,6 +1338,26 @@ class MygolbsApiClient(
         }
     }
 
+    /**
+     * 解析顶层 `speedlist` 成「按站序的路段速度（km/h）」。
+     *
+     * 上游每条是 `{"co":"green","speed":811.0}`：
+     * - `speed` 单位是**米/分钟**（811 m/min ≈ 48.7 km/h）。按 km/h 直读会得到 811，
+     *   比高铁还快，所以必须换算：`km/h = speed * 60 / 1000`。
+     * - 数组长度 = 站数 - 1（每段从第 i 站到第 i+1 站）。
+     * - `co` 是路况色（green 畅通 / 其他可能拥堵），这里只取数值，颜色留给 UI 需要时再用。
+     *
+     * 取不到、或数值明显不合理（<=0）时给 0，UI 侧据 `> 0` 决定不显示，
+     * 而不是编一个数出来。
+     */
+    private fun parseSegmentSpeeds(realtimeJson: JSONObject): List<Double> {
+        val arr = realtimeJson.optJSONArray("speedlist") ?: return emptyList()
+        return List(arr.length()) { i ->
+            val metersPerMinute = arr.optJSONObject(i)?.optDouble("speed", 0.0) ?: 0.0
+            if (metersPerMinute > 0.0) metersPerMinute * 60.0 / 1000.0 else 0.0
+        }
+    }
+
     /** 「2站」/「即将到站」/「已到站」换成先后次序（越小越近），只用来决定补查的优先顺序 */
     private fun busAwayRank(statusText: String): Int {
         val text = statusText.trim()
@@ -1600,6 +1620,12 @@ class MygolbsApiClient(
             }
         }
 
+        // 逐段路况速度（km/h），下标 = 站序 index，对应「从这一站驶往下一站」那一段。
+        // 上游 speedlist 每条 {co:"green"/..., speed: 811.0}，speed 单位是**米/分钟**
+        // （实测厦门快2路 811 → 48.7 km/h，与 BRT 专用道巡航速度相符；若按 km/h 直读会是 811，荒谬）。
+        // co 是路况色，green = 畅通。数组比站数少 1（最后一段没有"下一站"）。
+        val segmentSpeedKmh = parseSegmentSpeeds(realtimeJson)
+
         // 解析全线车辆并进行站间比例计算
         val listArr = realtimeJson.optJSONArray("list") ?: JSONArray()
         val liveBuses = ArrayList<LiveBus>()
@@ -1666,7 +1692,8 @@ class MygolbsApiClient(
                     isArrived = isArrived,
                     wgsLat = bLat,
                     wgsLng = bLng,
-                    speedKmh = 0.0,
+                    // 用这辆车所在站序去取「它正走的那一段」的路况速度；取不到就是 0（UI 不显示）
+                    speedKmh = segmentSpeedKmh.getOrElse(bIndex) { 0.0 },
                     capacityLevel = -1,
                     distanceToTargetMeters = distanceMap[busNumber],
                     etaSeconds = etaSeconds,
