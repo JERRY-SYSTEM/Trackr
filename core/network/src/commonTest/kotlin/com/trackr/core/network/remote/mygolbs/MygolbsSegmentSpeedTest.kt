@@ -115,6 +115,32 @@ class MygolbsSegmentSpeedTest {
     }
 
     @Test
+    fun stoppedBusesShareSegmentSpeed_notTheirOwnSpeed() = runBlocking {
+        // 这是「路段速度」而不是「车辆速度」的关键证据：
+        // 实测厦门快2路有 8 辆 statusType=0（停在站台 6~46 米内、实际速度接近 0），
+        // 但它们仍然拿到 39~52 km/h —— 因为那是**这一段的通行速度**，不是车的瞬时速度。
+        val json = realtime(
+            // 两辆都「已到站」，同在第 2 段（index=1）
+            """{"busNumber":"闽A11111","index":1,"statusType":"0","stationName":"城南站"}""",
+            """{"busNumber":"闽B22222","index":1,"statusType":"0","stationName":"城南站"}""",
+            speedlist = """[{"co":"green","speed":811.0},{"co":"green","speed":868.0}]"""
+        )
+
+        val buses: List<com.trackr.core.model.LiveBus> =
+            client(json).getLineDetail("mg:350200:厦门市:快2路:1", targetOrder = 5).buses
+
+        assertEquals(2, buses.size)
+        // 两辆停着的车拿到同一个值（52.1 km/h）——如果是逐车速度，停着的车应该是 0
+        buses.forEach { bus ->
+            assertEquals(52.08, bus.speedKmh, 0.01, "${bus.busId} 取的是路段速度")
+        }
+        assertTrue(
+            buses[0].speedKmh == buses[1].speedKmh,
+            "两辆同段车必须同速（路段级数据）"
+        )
+    }
+
+    @Test
     fun zeroSpeedInList_isTreatedAsUnknown() = runBlocking {
         // 上游偶尔给 speed=0（车停着/数据缺失），不能变成 0 km/h 的「有效」值
         val json = realtime(
