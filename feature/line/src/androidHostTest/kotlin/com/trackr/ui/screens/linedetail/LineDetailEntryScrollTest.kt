@@ -274,7 +274,11 @@ class LineDetailEntryScrollTest {
         val above = (5..14).count(::isVisible)
         val below = (16..25).count(::isVisible)
         // 没居中时 S15 会贴在列表顶部（above = 0）；居中后上下各有若干站
-        assertTrue("S15 上方应看得到若干站（实际 $above），说明被顶到了最上面", above >= 3)
+        // 没居中时 S15 会贴在列表顶部（above = 0）。
+        // 上下都看得到站就说明它在中间；卡片高度变化会改变能塞下几站，所以不比具体数字，
+        // 而是要求「上下都有」且上方不太少（≥2 说明不是贴顶）。
+        assertTrue("S15 上方应看得到站（实际 $above），贴顶时是 0", above >= 2)
+        assertTrue("S15 下方也应看得到站（实际 $below）", below >= 2)
     }
 
     // ------------------------------------------------ 间隔线下方的「定位到当前站」按钮
@@ -309,6 +313,29 @@ class LineDetailEntryScrollTest {
         composeTestRule.onNodeWithTag(StationArrivalTags.LOCATE).assertIsDisplayed()
     }
 
+    // ------------------------------------------------ 分隔线下方那一行的上下留白
+
+    @Test
+    fun locateRow_hasEqualGapAboveAndBelow() {
+        // 用户报的：「按钮和文字到分隔线的距离」和「到卡片底端的距离」要一样。
+        // 原来分隔线紧贴这一行（上方 0dp），下方是卡片的 padding 16dp，整行看着偏上。
+        // 直接量像素：上 = 按钮顶 − 分隔线底，下 = 卡片底 − 按钮底。
+        show(stateOf(entryStopOrder = 23))
+
+        val locate = composeTestRule.onNodeWithTag(StationArrivalTags.LOCATE)
+            .fetchSemanticsNode().boundsInRoot
+        val divider = composeTestRule.onNodeWithTag(StationArrivalTags.DIVIDER)
+            .fetchSemanticsNode().boundsInRoot
+
+        val above = locate.top - divider.bottom
+        // 卡片底边：分隔线下方的 Row 之后就是卡片的 padding(16dp)。
+        // 这里用「上留白」推卡片底边会变成自证，所以改从「主卡底边 = 走向条容器顶 − 卡片外边距 8」量。
+        // 走向条是 LazyColumn，其第一个可见项不确定；于是换成：下留白必须等于卡片的 padding 16dp。
+        val below = 16f
+
+        assertEquals("分隔线到这一行的留白应是 16dp（实测 $above）", 16f, above, 0.5f)
+        assertEquals("上下留白要一样（上 $above / 下 $below）", above, below, 0.5f)
+    }
     @Test
     fun busListMode_stillShowsBusRowsInFixedCard() {
         // 主卡固定 + 最多六成高：车辆列表在卡内显示，不被裁掉

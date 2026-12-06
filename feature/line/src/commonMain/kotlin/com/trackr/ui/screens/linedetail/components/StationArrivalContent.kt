@@ -71,12 +71,22 @@ import kotlinx.datetime.LocalTime
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
+/**
+ * 分隔线与底行之间的留白。
+ *
+ * 等于卡片自身的 padding(16.dp)：这样底行到分隔线、到卡片底边的距离一样，看着才居中。
+ */
+private val SectionPadding = 16.dp
+
 /** 主卡内的测试标签 */
 internal object StationArrivalTags {
     const val PICK_STOP = "line_stop_pick_chip"
 
     /** 间隔线下方的「滚到当前选中站」按钮 */
     const val LOCATE = "line_stop_locate"
+
+    /** 间隔线本身（测试里用来量上下留白） */
+    const val DIVIDER = "line_stop_divider"
 }
 
 /**
@@ -257,12 +267,19 @@ fun StationArrivalContent(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+            modifier = Modifier.testTag(StationArrivalTags.DIVIDER)
+        )
 
-        // 这一行里三样东西高度差得挺多：40dp 的圆钮、13sp 的单行文字、带自带内边距的 TextButton。
+        // 这一行里三样东西高度差得挺多：圆钮、13sp 的单行文字、带自带内边距的 TextButton。
         // 只靠 Row 的 CenterVertically 对齐的是「各自的外框」，文字会看着偏上；
-        // 所以三样都固定成同一个行高（40dp）并各自竖直居中，基线就落在同一条线上。
+        // 所以三样都固定成同一个行高并各自竖直居中，基线落在同一条线上。
         val rowHeight = 40.dp
+        // 上下留白必须一样，否则整行看着「贴着分隔线、离底边很远」。
+        // 卡片自己做的是 padding(16.dp)，所以这一行下面到卡片底 = 16dp；
+        // 上面原本是 0（分隔线紧贴 Row），这里补到同一个值。
+        Spacer(modifier = Modifier.height(SectionPadding))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
