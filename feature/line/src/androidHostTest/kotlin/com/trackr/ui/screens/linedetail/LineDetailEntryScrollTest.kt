@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.swipeRight
@@ -24,7 +25,6 @@ import com.trackr.core.model.LiveBus
 import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.RailMode
 import androidx.compose.ui.text.TextLayoutResult
-import com.trackr.ui.screens.linedetail.components.StationArrivalTags
 import com.trackr.ui.components.HorizontalRailTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -297,7 +297,7 @@ class LineDetailEntryScrollTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithContentDescription("S20").assertIsNotDisplayed()
 
-        composeTestRule.onNodeWithTag(StationArrivalTags.LOCATE).performClick()
+        composeTestRule.onNodeWithContentDescription("定位到当前站点").performClick()
         composeTestRule.waitForIdle()
 
         // 定位回来了，而且居中：左右都看得到邻居
@@ -307,35 +307,34 @@ class LineDetailEntryScrollTest {
     }
 
     @Test
-    fun locateButton_isShownInStationCard() {
+    fun locateButton_isShownInBottomBar() {
+        // 原先放在主卡分隔线下方，会挤占「下一辆 … 分钟」那一行；挪到底栏「追踪这班车」左边
         show(stateOf(entryStopOrder = 20))
 
-        composeTestRule.onNodeWithTag(StationArrivalTags.LOCATE).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("定位到当前站点").assertIsDisplayed()
     }
-
-    // ------------------------------------------------ 分隔线下方那一行的上下留白
 
     @Test
-    fun locateRow_hasEqualGapAboveAndBelow() {
-        // 用户报的：「按钮和文字到分隔线的距离」和「到卡片底端的距离」要一样。
-        // 原来分隔线紧贴这一行（上方 0dp），下方是卡片的 padding 16dp，整行看着偏上。
-        // 直接量像素：上 = 按钮顶 − 分隔线底，下 = 卡片底 − 按钮底。
-        show(stateOf(entryStopOrder = 23))
+    // 真的用 320dp 跑（类上是 360dp）：底栏多了一个圆钮，最窄屏要确认没被挤掉
+    @Config(qualifiers = "w320dp-h800dp")
+    fun bottomBar_withLocateButton_stillFitsOn320dp() {
+        // 底栏现在有四个东西：定位圆钮 + 主按钮 + 换向 + 乘车码。
+        // 320dp 小屏最窄，主按钮被 weight(1f) 压缩，文字要还能显示、按钮不能被挤出屏幕。
+        composeTestRule.setContent {
+            TrackrTheme {
+                LineDetailScreen(state = stateOf(entryStopOrder = 20), onEvent = {})
+            }
+        }
 
-        val locate = composeTestRule.onNodeWithTag(StationArrivalTags.LOCATE)
+        val root = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+        // 这条线没有反向方向，底栏只有「定位 + 主按钮」；重点是定位钮不能被挤出屏幕
+        val locate = composeTestRule.onNodeWithContentDescription("定位到当前站点")
             .fetchSemanticsNode().boundsInRoot
-        val divider = composeTestRule.onNodeWithTag(StationArrivalTags.DIVIDER)
-            .fetchSemanticsNode().boundsInRoot
-
-        val above = locate.top - divider.bottom
-        // 卡片底边：分隔线下方的 Row 之后就是卡片的 padding(16dp)。
-        // 这里用「上留白」推卡片底边会变成自证，所以改从「主卡底边 = 走向条容器顶 − 卡片外边距 8」量。
-        // 走向条是 LazyColumn，其第一个可见项不确定；于是换成：下留白必须等于卡片的 padding 16dp。
-        val below = 16f
-
-        assertEquals("分隔线到这一行的留白应是 16dp（实测 $above）", 16f, above, 0.5f)
-        assertEquals("上下留白要一样（上 $above / 下 $below）", above, below, 0.5f)
+        assertTrue("定位钮被挤出屏幕", locate.left >= root.left - 0.5f && locate.right <= root.right + 0.5f)
+        // 主按钮仍在（被 weight 压缩但不能消失）
+        composeTestRule.onNodeWithText("追踪这班车").assertExists()
     }
+
     @Test
     fun busListMode_stillShowsBusRowsInFixedCard() {
         // 主卡固定 + 最多六成高：车辆列表在卡内显示，不被裁掉

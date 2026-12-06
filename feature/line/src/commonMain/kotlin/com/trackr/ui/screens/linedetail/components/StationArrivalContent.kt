@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,11 +80,6 @@ private val SectionPadding = 16.dp
 internal object StationArrivalTags {
     const val PICK_STOP = "line_stop_pick_chip"
 
-    /** 间隔线下方的「滚到当前选中站」按钮 */
-    const val LOCATE = "line_stop_locate"
-
-    /** 间隔线本身（测试里用来量上下留白） */
-    const val DIVIDER = "line_stop_divider"
 }
 
 /**
@@ -110,8 +103,7 @@ fun StationArrivalContent(
     isTrackingActive: Boolean,
     onPickStop: () -> Unit,
     onOpenBusList: () -> Unit,
-    /** 把走向条滚到当前选中站（间距线下方左侧的定位按钮）；null = 不显示按钮 */
-    onLocateSelected: (() -> Unit)? = null,
+
     modifier: Modifier = Modifier,
     now: LocalTime? = null,
     collapsed: Boolean = false,
@@ -267,46 +259,15 @@ fun StationArrivalContent(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-            modifier = Modifier.testTag(StationArrivalTags.DIVIDER)
-        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-        // 这一行里三样东西高度差得挺多：圆钮、13sp 的单行文字、带自带内边距的 TextButton。
-        // 只靠 Row 的 CenterVertically 对齐的是「各自的外框」，文字会看着偏上；
-        // 所以三样都固定成同一个行高并各自竖直居中，基线落在同一条线上。
-        val rowHeight = 40.dp
-        // 上下留白必须一样，否则整行看着「贴着分隔线、离底边很远」。
-        // 卡片自己做的是 padding(16.dp)，所以这一行下面到卡片底 = 16dp；
-        // 上面原本是 0（分隔线紧贴 Row），这里补到同一个值。
+        // 这一段里只有文字和一个按钮，高度差不大，原来的 CenterVertically 就够用；
+        // 上下留白也一样（都靠 SectionPadding / 卡片 padding），整段看着居中。
         Spacer(modifier = Modifier.height(SectionPadding))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 定位按钮：点一下把走向条滚到当前选中站
-            if (onLocateSelected != null) {
-                // 外圈取色和上方「站点名胶囊」一致（primaryContainer / onPrimaryContainer），
-                // 不再用 FilledTonalIconButton 的默认容器色
-                Surface(
-                    onClick = onLocateSelected,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier
-                        .size(rowHeight)
-                        .testTag(StationArrivalTags.LOCATE),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_my_location),
-                            contentDescription = stringResource(LineRes.string.line_station_locate),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-            }
             Text(
                 text = followingText.orEmpty(),
                 fontSize = 13.sp,
@@ -314,16 +275,11 @@ fun StationArrivalContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .wrapContentHeight(Alignment.CenterVertically)
+                modifier = Modifier.weight(1f)
             )
-            // 右侧按钮也压到同一行高：默认 TextButton 有 48dp 的最小高度和内边距，
-            // 会让整行变高、把左边的圆钮顶偏
             TextButton(
                 onClick = onOpenBusList,
                 contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.heightIn(max = rowHeight)
             ) {
                 Text(
                     text = if (buses.isNotEmpty()) stringResource(LineRes.string.line_station_buses_on_line, buses.size) else stringResource(LineRes.string.line_station_no_buses),

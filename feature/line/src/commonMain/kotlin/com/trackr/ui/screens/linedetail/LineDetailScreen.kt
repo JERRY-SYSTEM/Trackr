@@ -124,6 +124,7 @@ import com.trackr.feature.line.resources.line_detail_switching
 import com.trackr.feature.line.resources.line_detail_timetable
 import com.trackr.feature.line.resources.line_detail_back_to_tracked
 import com.trackr.feature.line.resources.line_detail_track_this
+import com.trackr.feature.line.resources.line_station_locate
 import com.trackr.ui.components.message.HostMessage
 import com.trackr.ui.components.message.UserMessageHost
 import com.trackr.ui.components.HorizontalRailColumnWidth
@@ -348,6 +349,13 @@ fun LineDetailScreen(
                     // 「我的」里关掉「显示乘车码按钮」后，底栏这个圆钮和首页悬浮按钮一起消失
                     showTransitCode = state.showTransitCodeButton,
                     onToggleTracking = { onEvent(LineDetailEvent.ToggleTracking) },
+                    // 定位当前选中站：复用「返回追踪站点」同一条居中滚动路径
+                    onLocateSelected = {
+                        val order = state.selectedStop?.order
+                        if (order != null) {
+                            centerRequest = (centerRequest?.first ?: 0) + 1 to order
+                        }
+                    },
                     onReturnToTrackedStop = {
                         // 先切回被追踪的那一站，再把它滚到走向条正中（token 换一个值，连点也会重新居中）
                         state.trackedStopElsewhere?.let { tracked ->
@@ -473,14 +481,6 @@ fun LineDetailScreen(
                                         } else {
                                             listState.animateScrollToItem(target)
                                         }
-                                    }
-                                },
-                                // 间隔线下方的定位按钮：把走向条滚到当前选中站（居中），
-                                // 和「返回追踪站点」用同一套滚动，不另写一份
-                                onLocateSelected = {
-                                    val order = state.selectedStop?.order
-                                    if (order != null) {
-                                        centerRequest = (centerRequest?.first ?: 0) + 1 to order
                                     }
                                 },
                                 modifier = if (isHorizontalRail) Modifier else Modifier.heightIn(max = cardMaxHeight),
@@ -745,8 +745,6 @@ private fun HeroCard(
     static: LineStatic,
     onEvent: (LineDetailEvent) -> Unit,
     onPickStop: () -> Unit,
-    /** 间隔线下方的定位按钮：把走向条滚到当前选中站 */
-    onLocateSelected: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     scrollable: Boolean = true,
     collapsed: Boolean = false,
@@ -789,7 +787,6 @@ private fun HeroCard(
                     isTrackingActive = state.isTrackingThisStop,
                     onPickStop = onPickStop,
                     onOpenBusList = { onEvent(LineDetailEvent.OpenBusList) },
-                    onLocateSelected = onLocateSelected,
                     collapsed = isCollapsed,
                     onToggleCollapsed = onToggleCollapsed
                 )
@@ -860,6 +857,8 @@ private fun LineBottomBar(
     onToggleTracking: () -> Unit,
     /** 「返回追踪站点」：滚回并选中正在追踪的那一站 */
     onReturnToTrackedStop: () -> Unit,
+    /** 把走向条滚到当前选中站并居中；null = 不显示这个圆钮 */
+    onLocateSelected: (() -> Unit)? = null,
     onSwitchDirection: () -> Unit,
     onOpenTransitCode: () -> Unit
 ) {
@@ -888,6 +887,21 @@ private fun LineBottomBar(
             // 三钮并排时缝隙收窄，320dp 小屏也放得下「追踪这班车」
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // 定位圆钮：放在主按钮左边，尺寸和取色跟右侧「换向 / 乘车码」完全一致
+            // （FilledTonalIconButton + CircleShape，52dp / 图标 24dp）
+            if (onLocateSelected != null) {
+                FilledTonalIconButton(
+                    onClick = onLocateSelected,
+                    shape = CircleShape,
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Icon(
+                        imageVector = vectorResource(Res.drawable.ic_my_location),
+                        contentDescription = stringResource(LineRes.string.line_station_locate),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
             if (isTracking) {
                 OutlinedButton(
                     onClick = onToggleTracking,
