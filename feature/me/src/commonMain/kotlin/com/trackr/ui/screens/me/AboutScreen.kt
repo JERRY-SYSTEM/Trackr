@@ -2,6 +2,7 @@
 
 package com.trackr.ui.screens.me
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
@@ -127,18 +130,30 @@ fun AboutScreen(
                     .padding(top = 8.dp, bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // 图标直接用桌面图标（换了 app icon 这里跟着变）；取不到时退回内置的公交图标
+                val appIcon = rememberAppIconPainter()
                 Box(
                     modifier = Modifier
                         .size(72.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(24.dp)),
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = vectorResource(Res.drawable.ic_bus),
-                        contentDescription = stringResource(MeRes.string.me_app_name),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(40.dp)
-                    )
+                    if (appIcon != null) {
+                        Image(
+                            painter = appIcon,
+                            contentDescription = stringResource(MeRes.string.me_app_name),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = vectorResource(Res.drawable.ic_bus),
+                            contentDescription = stringResource(MeRes.string.me_app_name),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(40.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
