@@ -82,7 +82,6 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
 import com.trackr.core.designsystem.resources.action_delete
-import com.trackr.core.designsystem.resources.action_done
 import com.trackr.core.designsystem.resources.action_save
 import com.trackr.core.designsystem.resources.group_none
 import com.trackr.core.designsystem.resources.ic_back
@@ -312,9 +311,6 @@ fun FavoritesEditScreen(
                             }
                         }
                     }
-                    TextButton(onClick = { onEvent(FavoritesEditEvent.Done) }) {
-                        Text(stringResource(Res.string.action_done))
-                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -403,12 +399,13 @@ fun FavoritesEditScreen(
 
             if (items.isEmpty()) {
                 item(key = "empty") {
-                    // 空状态和首页「附近 / 收藏」的空提示同一套：浅色容器里居中，比一行裸文字更有体量感
+                    // 空状态也用区块卡的取色（cardContainer + TrackrShape.card），
+                    // 和上面的「分组」「收藏」两块卡同一层，不再是一块比背景还沉的灰
                     val dimens = TrackrTheme.dimens
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = TrackrShape.card,
+                        color = TrackrTheme.cardContainer,
                     ) {
                         Text(
                             text = stringResource(FavoritesRes.string.fav_edit_empty),
