@@ -131,12 +131,13 @@ fun AboutScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // 图标直接用桌面图标（换了 app icon 这里跟着变）；取不到时退回内置的公交图标。
-                // 方块尺寸 / 圆角 / 白底都照 KernelSU 关于页：80dp + 16dp 圆角 + 纯白
+                // 方块 80dp、圆角 20dp（= 边长的 25%，和 ColorOS 桌面图标的圆角率一致）、纯白底；
+                // 图标整张画布铺满方块，图案约占 64% × 59%（量的 ColorOS 桌面图标）
                 val appIcon = rememberAppIconPainter()
                 Box(
                     modifier = Modifier
                         .size(80.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(Color.White),
                     contentAlignment = Alignment.Center
                 ) {
