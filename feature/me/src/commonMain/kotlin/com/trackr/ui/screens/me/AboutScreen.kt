@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -131,13 +130,13 @@ fun AboutScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // 图标直接用桌面图标（换了 app icon 这里跟着变）；取不到时退回内置的公交图标。
-                // 方块 80dp、圆角 20dp（= 边长的 25%，和 ColorOS 桌面图标的圆角率一致）、纯白底；
-                // 图标整张画布铺满方块，图案约占 64% × 59%（量的 ColorOS 桌面图标）
+                // 方块 80dp + squircle（圆角率 25.4%，连续曲率，和 ColorOS 桌面图标一致），
+                // 图标整张 108dp 画布铺满方块，图案实测占 70.5% × 48.1%（设计稿 icon_full 是 70.3% × 47.8%）
                 val appIcon = rememberAppIconPainter()
                 Box(
                     modifier = Modifier
                         .size(80.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(TrackrShape.appIcon)
                         .background(Color.White),
                     contentAlignment = Alignment.Center
                 ) {

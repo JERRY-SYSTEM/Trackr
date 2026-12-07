@@ -44,6 +44,12 @@ object TrackrShape {
 
     /** 底部弹层：只圆上面两个角。 */
     val sheet: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+
+    /**
+     * 应用图标方块：连续曲率的 squircle（圆角率 25.4%，对齐 ColorOS 桌面图标）。
+     * 和上面那些圆弧圆角不同——圆弧在直边转进圆角处曲率跳变，会留一道折痕（「拐」偏硬）。
+     */
+    val appIcon: Shape = SquircleShape.Icon
 }
 
 /**
