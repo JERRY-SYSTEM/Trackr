@@ -8,12 +8,16 @@ import com.trackr.core.data.route.FavoritesGroupDataFix
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.GroupColor
+import com.trackr.core.data.favorites.FavoritesArchiveCodec
+import com.trackr.core.data.favorites.FavoritesArchiveMerger
+import com.trackr.core.data.favorites.FavoritesMergeResult
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 编辑收藏（v3 第 22 步，第 33 步修正）：分组和收藏都在这一页管 —— 拖动排序、改名、删除、改分组。
@@ -134,5 +138,27 @@ class FavoritesEditViewModel(
     override fun onCleared() {
         selection.select(null)
         super.onCleared()
+    }
+
+    // ---- 导入 / 导出 ----
+
+    private val archiveMerger by lazy { FavoritesArchiveMerger(favorites) }
+
+    /**
+     * 把当前收藏和分组写成一份 JSON 备份（[FavoritesArchiveCodec]）。
+     *
+     * 同步读当前状态就行：这里只拼一份几十 KB 的文本，不碰磁盘，写文件是平台层的事。
+     */
+    fun buildArchive(nowMillis: Long): String =
+        FavoritesArchiveCodec.encode(items.value, favoriteGroups.value, nowMillis)
+
+    /**
+     * 导入一份备份：**只补不改**，同 id 的收藏跳过，同名的分组复用（详见 [FavoritesArchiveMerger]）。
+     *
+     * @return 合并结果；文件不是收藏备份（读不懂 / 版本太新）时返回 null，页面提示「文件不对」
+     */
+    suspend fun importArchive(text: String): FavoritesMergeResult? {
+        val archive = FavoritesArchiveCodec.decode(text) ?: return null
+        return withContext(ioDispatcher) { archiveMerger.merge(archive) }
     }
 }

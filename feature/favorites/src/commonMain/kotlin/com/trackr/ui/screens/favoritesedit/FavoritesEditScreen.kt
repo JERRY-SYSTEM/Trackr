@@ -29,8 +29,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,6 +38,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -51,6 +54,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -86,9 +90,13 @@ import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.ic_delete
 import com.trackr.core.designsystem.resources.ic_drag
 import com.trackr.core.designsystem.resources.ic_edit
+import com.trackr.core.designsystem.resources.ic_more
 import com.trackr.core.designsystem.resources.ic_plus
 import com.trackr.core.designsystem.resources.ic_place
+import com.trackr.core.designsystem.theme.MenuShape
+import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.kicker
 import com.trackr.core.designsystem.resources.ic_route
 import com.trackr.core.designsystem.component.TopBarIconButton
 import com.trackr.core.model.FavoriteGroup
@@ -121,11 +129,26 @@ import com.trackr.feature.favorites.resources.fav_edit_route_count
 import com.trackr.feature.favorites.resources.fav_edit_section_favorites
 import com.trackr.feature.favorites.resources.fav_edit_section_groups
 import com.trackr.feature.favorites.resources.fav_edit_title
+import com.trackr.feature.favorites.resources.fav_transfer_export
+import com.trackr.feature.favorites.resources.fav_transfer_export_cancelled
+import com.trackr.feature.favorites.resources.fav_transfer_exported
+import com.trackr.feature.favorites.resources.fav_transfer_import
+import com.trackr.feature.favorites.resources.fav_transfer_import_cancelled
+import com.trackr.feature.favorites.resources.fav_transfer_import_failed
+import com.trackr.feature.favorites.resources.fav_transfer_import_nothing
+import com.trackr.feature.favorites.resources.fav_transfer_imported
+import com.trackr.feature.favorites.resources.fav_transfer_menu
+import com.trackr.core.data.favorites.FavoritesMergeResult
+import com.trackr.feature.favorites.transfer.favoritesExportFileName
+import com.trackr.feature.favorites.transfer.rememberFavoritesFileTransfer
 import com.trackr.ui.components.arrival.LineBadge
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import kotlin.math.roundToInt
+import kotlin.time.Clock
 
 /** 编辑收藏页的动作 */
 sealed interface FavoritesEditEvent {
@@ -149,6 +172,32 @@ sealed interface FavoritesEditEvent {
     data class MoveItems(val keys: List<String>) : FavoritesEditEvent
 }
 
+/** 导入 / 导出的一次性提示，交给 Snackbar 显示（文案在 [text] 里按资源取，页面不做字符串拼接） */
+private sealed interface TransferFeedback {
+    data class Exported(val count: Int) : TransferFeedback
+    data object ExportCancelled : TransferFeedback
+    data class Imported(val result: FavoritesMergeResult) : TransferFeedback
+    data object ImportFailed : TransferFeedback
+    data object ImportCancelled : TransferFeedback
+
+    suspend fun text(): String = when (this) {
+        is Exported -> getString(FavoritesRes.string.fav_transfer_exported, count)
+        ExportCancelled -> getString(FavoritesRes.string.fav_transfer_export_cancelled)
+        is Imported -> if (result.addedItems == 0 && result.addedGroups == 0) {
+            getString(FavoritesRes.string.fav_transfer_import_nothing, result.skippedItems)
+        } else {
+            getString(
+                FavoritesRes.string.fav_transfer_imported,
+                result.addedItems,
+                result.skippedItems,
+                result.addedGroups
+            )
+        }
+        ImportFailed -> getString(FavoritesRes.string.fav_transfer_import_failed)
+        ImportCancelled -> getString(FavoritesRes.string.fav_transfer_import_cancelled)
+    }
+}
+
 /**
  * 编辑收藏（v3 第 22 步，第 33 步修正）：分组和收藏都在这一页管，拖动排序、改名、删除、改分组。
  *
@@ -160,12 +209,17 @@ fun FavoritesEditScreen(
     items: List<FavoriteItem>,
     favoriteGroups: List<FavoriteGroup>,
     onEvent: (FavoritesEditEvent) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 把当前收藏拼成一份 JSON 备份（`nowMillis` 只用来写进文件头）；导入导出按钮不用时不传 */
+    buildArchive: ((nowMillis: Long) -> String)? = null,
+    /** 合并一份备份，返回合并结果；文件不是备份时为 null。null 时页面上不显示导入导出菜单 */
+    importArchive: (suspend (String) -> FavoritesMergeResult?)? = null
 ) {
     var showCreateGroup by remember { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<FavoriteGroup?>(null) }
     var deletingKey by remember { mutableStateOf<String?>(null) }
     var groupingKey by remember { mutableStateOf<String?>(null) }
+    var showTransferMenu by remember { mutableStateOf(false) }
 
     val groupNames = remember(favoriteGroups) { favoriteGroups.associate { it.id to it.name } }
     val groupIds = remember(favoriteGroups) { favoriteGroups.map { it.id } }
@@ -180,9 +234,39 @@ fun FavoritesEditScreen(
     // 仅在拖动手势回调中读取，用非可观察引用避免每次布局/滚动触发整页重组
     val viewportRef = remember { MutableRef(Rect.Zero) }
 
+    // ---- 导入 / 导出：文件选择器在平台层，编解码和合并在 ViewModel ----
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var feedback by remember { mutableStateOf<TransferFeedback?>(null) }
+    // 导出时先把条数记下来：文件选择器的回调回来时 items 可能已经变了
+    var exportedCount by remember { mutableStateOf(0) }
+
+    val fileTransfer = rememberFavoritesFileTransfer(
+        onExported = { written ->
+            feedback = if (written) TransferFeedback.Exported(exportedCount) else TransferFeedback.ExportCancelled
+        },
+        onImported = { text ->
+            if (text == null) {
+                feedback = TransferFeedback.ImportCancelled
+            } else {
+                scope.launch {
+                    val result = importArchive?.invoke(text)
+                    feedback = if (result == null) TransferFeedback.ImportFailed else TransferFeedback.Imported(result)
+                }
+            }
+        }
+    )
+
+    LaunchedEffect(feedback) {
+        val message = feedback ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message.text())
+        feedback = null
+    }
+
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(FavoritesRes.string.fav_edit_title), fontWeight = FontWeight.Bold) },
@@ -194,6 +278,40 @@ fun FavoritesEditScreen(
                     )
                 },
                 actions = {
+                    if (buildArchive != null && importArchive != null) {
+                        Box {
+                            TopBarIconButton(
+                                icon = vectorResource(Res.drawable.ic_more),
+                                contentDescription = stringResource(FavoritesRes.string.fav_transfer_menu),
+                                onClick = { showTransferMenu = true },
+                                modifier = Modifier.testTag("btn_favorites_transfer"),
+                            )
+                            DropdownMenu(
+                                expanded = showTransferMenu,
+                                onDismissRequest = { showTransferMenu = false },
+                                shape = MenuShape.container,
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(FavoritesRes.string.fav_transfer_export)) },
+                                    onClick = {
+                                        showTransferMenu = false
+                                        val now = Clock.System.now().toEpochMilliseconds()
+                                        exportedCount = items.size
+                                        fileTransfer.export(favoritesExportFileName(now), buildArchive(now))
+                                    },
+                                    modifier = Modifier.testTag("btn_favorites_export"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(FavoritesRes.string.fav_transfer_import)) },
+                                    onClick = {
+                                        showTransferMenu = false
+                                        fileTransfer.import()
+                                    },
+                                    modifier = Modifier.testTag("btn_favorites_import"),
+                                )
+                            }
+                        }
+                    }
                     TextButton(onClick = { onEvent(FavoritesEditEvent.Done) }) {
                         Text(stringResource(Res.string.action_done))
                     }
@@ -224,11 +342,11 @@ fun FavoritesEditScreen(
             }
 
             item(key = "groups_card") {
-                Card(
+                // 和其他页面的区块卡同一套：cardContainer（浅色纯白 / 深色比背景亮一档）+ TrackrShape.card 大圆角
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
+                    shape = TrackrShape.card,
+                    color = TrackrTheme.cardContainer,
                 ) {
                     Column {
                         ReorderableColumn(
@@ -257,7 +375,7 @@ fun FavoritesEditScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { showCreateGroup = true }
-                                .heightIn(min = 52.dp)
+                                .heightIn(min = 56.dp)
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                                 .testTag("btn_create_favorite_group"),
                             verticalAlignment = Alignment.CenterVertically
@@ -285,20 +403,30 @@ fun FavoritesEditScreen(
 
             if (items.isEmpty()) {
                 item(key = "empty") {
-                    Text(
-                        text = stringResource(FavoritesRes.string.fav_edit_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
-                    )
+                    // 空状态和首页「附近 / 收藏」的空提示同一套：浅色容器里居中，比一行裸文字更有体量感
+                    val dimens = TrackrTheme.dimens
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Text(
+                            text = stringResource(FavoritesRes.string.fav_edit_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(
+                                horizontal = dimens.cardPadding,
+                                vertical = dimens.spaceL
+                            )
+                        )
+                    }
                 }
             } else {
                 item(key = "favorites_card") {
-                    Card(
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
+                        shape = TrackrShape.card,
+                        color = TrackrTheme.cardContainer,
                     ) {
                         ReorderableColumn(
                             ids = itemKeys,
@@ -406,11 +534,12 @@ private fun TransitGroup.title(): String =
 
 @Composable
 private fun SectionTitle(text: String) {
+    // 和设置页、搜索页的分组标题同一套语言：kicker（11sp 粗体 + 字距）+ primary。
+    // 上下不再另加间距：LazyColumn 的 spacedBy(16dp) 已经给了，再加会把内容顶下去（小屏上最后一行的删除按钮会被挤出可视区）。
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.kicker,
         color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(horizontal = 4.dp)
     )
 }
@@ -425,7 +554,7 @@ private fun GroupRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 56.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1153,6 +1282,8 @@ fun FavoritesEditRoute(
                 is FavoritesEditEvent.MoveItems -> viewModel.moveItems(event.keys)
             }
         },
-        modifier = modifier
+        modifier = modifier,
+        buildArchive = viewModel::buildArchive,
+        importArchive = viewModel::importArchive
     )
 }

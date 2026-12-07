@@ -25,4 +25,14 @@
     <string name="fav_edit_change_group">改分组</string>
     <string name="fav_edit_group_picker_title">放到哪个分组</string>
     <string name="fav_edit_group_color">颜色</string>
+    <!-- 导入 / 导出（备份成一份 JSON，换手机时带过去） -->
+    <string name="fav_transfer_menu">导入导出</string>
+    <string name="fav_transfer_export">导出收藏</string>
+    <string name="fav_transfer_import">导入收藏</string>
+    <string name="fav_transfer_exported">已导出 %1$s 条收藏</string>
+    <string name="fav_transfer_export_cancelled">已取消导出</string>
+    <string name="fav_transfer_imported">导入完成：新增 %1$s 条、%3$s 个分组，跳过 %2$s 条重复</string>
+    <string name="fav_transfer_import_nothing">没有新的收藏可导入（%1$s 条都在本机了）</string>
+    <string name="fav_transfer_import_failed">导入失败：这个文件不是收藏备份</string>
+    <string name="fav_transfer_import_cancelled">已取消导入</string>
 </resources>
