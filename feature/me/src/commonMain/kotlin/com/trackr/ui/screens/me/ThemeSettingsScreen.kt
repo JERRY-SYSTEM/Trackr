@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -395,10 +396,8 @@ private fun <T> SeedChoices(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .background(
-                                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                    shape = cellShape,
-                                )
+                                // 圆角裁一层：按压水波纹跟着格子的形状走，不会画成方角
+                                .clip(cellShape)
                                 .clickable(enabled = enabled) { onSelect(choice) }
                                 .testTag("theme_seed_$choice")
                                 .semantics {
@@ -409,19 +408,31 @@ private fun <T> SeedChoices(
                                 .padding(vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            // 选中光环：比色块大一圈的**圆**，而不是整格的圆角矩形底。
+                            // 原来那层 secondaryContainer 底是整格宽，比色块宽一大截，看着像溢出色块。
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
-                                    .background(swatch, CircleShape),
+                                    .size(40.dp)
+                                    .background(
+                                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                        shape = CircleShape,
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (selected) {
-                                    Icon(
-                                        imageVector = vectorResource(DsRes.drawable.ic_check),
-                                        contentDescription = null,
-                                        tint = if (swatch.luminance() > 0.4f) Color.Black else Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .background(swatch, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = vectorResource(DsRes.drawable.ic_check),
+                                            contentDescription = null,
+                                            tint = if (swatch.luminance() > 0.4f) Color.Black else Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                             Text(
