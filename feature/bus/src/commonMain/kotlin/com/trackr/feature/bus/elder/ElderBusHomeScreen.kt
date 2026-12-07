@@ -77,7 +77,6 @@ import com.trackr.feature.bus.resources.bus_elder_stop_tracking_confirm
 import com.trackr.feature.bus.resources.bus_home_settings
 import com.trackr.feature.bus.resources.bus_home_switch_city
 import com.trackr.feature.bus.resources.bus_nearby_empty
-import com.trackr.feature.bus.resources.bus_nearby_loading
 import com.trackr.ui.components.arrival.ArrivalUi
 import com.trackr.ui.components.arrival.arrivalToneColor
 import com.trackr.ui.components.elder.ElderArrival
@@ -554,7 +553,7 @@ private fun LazyListScope.elderNearby(state: BusHomeUiState, onEvent: (BusHomeEv
         stops.isEmpty() -> item(key = "nearby_empty", contentType = "empty_hint") {
             Column(verticalArrangement = Arrangement.spacedBy(TrackrTheme.dimens.spaceS)) {
                 Text(
-                    text = stringResource(BusRes.string.bus_nearby_empty),
+                    text = state.nearbyError ?: stringResource(BusRes.string.bus_nearby_empty),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -606,18 +605,9 @@ private fun ElderNearbyStopCard(stop: NearbyStopUi, onOpenStop: () -> Unit, onOp
                     modifier = Modifier.size(32.dp)
                 )
             }
-            if (stop.lines.isEmpty()) {
-                Text(
-                    text = stringResource(BusRes.string.bus_nearby_loading),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = dimens.cardPadding, end = dimens.cardPadding, bottom = dimens.spaceM)
-                )
-            } else {
-                stop.lines.forEach { line ->
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ElderNearbyLineRow(line = line, onClick = { onOpenLine(line) })
-                }
+            stop.lines.forEach { line ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ElderNearbyLineRow(line = line, onClick = { onOpenLine(line) })
             }
         }
     }

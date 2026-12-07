@@ -23,6 +23,7 @@
     <string name="bus_home_location_action_grant">去授权</string>
     <string name="bus_home_location_action_enable">去开启</string>
     <string name="bus_favorites_title">收藏</string>
+    <string name="bus_favorites_new_route">新建路线</string>
     <string name="bus_favorites_empty">在线路页点 ☆，常坐的车会出现在这里</string>
     <string name="bus_favorites_hint_dismiss">知道了</string>
     <!-- 收藏的站（issue #47） -->
@@ -44,7 +45,6 @@
     <string name="bus_city_lines_count">共 %1$s 条</string>
     <string name="bus_city_lines_empty">这座城市的线路暂时取不到，可能服务器不在线</string>
     <string name="bus_nearby_stop_detail">站点详情</string>
-    <string name="bus_nearby_loading">正在查车…</string>
     <!-- 长辈版首页（第 32 步） -->
     <string name="bus_elder_search_hint">找线路、车站</string>
     <string name="bus_elder_favorites_title">我常坐的车</string>

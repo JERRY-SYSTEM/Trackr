@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -468,6 +469,32 @@ class BusHomeScreenTest {
         composeTestRule.onNodeWithText("当前城市还没有收藏").assertIsDisplayed()
         composeTestRule.onNodeWithTag(BusHomeTags.FAVORITES_SHOW_ALL_CITIES).assertIsDisplayed().performClick()
         assertEquals(listOf<BusHomeEvent>(BusHomeEvent.SetFavoritesCurrentCityOnly(false)), events)
+    }
+
+    @Test
+    fun nearby_emptyLines_hidesPlaceholderAndOpensStop() {
+        val emptyStop = NearbyStop(
+            stopId = "s_empty",
+            name = "安柄村",
+            distanceMeters = 2100,
+            lines = emptyList()
+        )
+        val state = BusHomeMapper.derive(
+            BusHomeUiState(),
+            BusHomeUiState(
+                currentCity = shenzhen,
+                nearbyStops = listOf(emptyStop)
+            )
+        )
+        setContent(state)
+
+        // 我们的首页比上游多了收藏区块，附近站会被挤到可视区外：先滚到它
+        composeTestRule.onNodeWithTag(BusHomeTags.LIST).performScrollToNode(hasText("安柄村"))
+        composeTestRule.onNodeWithText("安柄村").assertIsDisplayed().performClick()
+        assertEquals(0, composeTestRule.onAllNodesWithText("正在查车…").fetchSemanticsNodes().size)
+        val openStop = events.single() as BusHomeEvent.OpenStop
+        assertEquals("s_empty", openStop.target.stopId)
+        assertEquals("安柄村", openStop.target.stopName)
     }
 
 }

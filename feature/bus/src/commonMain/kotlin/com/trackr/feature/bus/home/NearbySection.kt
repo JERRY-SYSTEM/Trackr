@@ -34,13 +34,13 @@ import com.trackr.core.designsystem.component.SegmentedGroup
 import com.trackr.core.designsystem.component.clipContentTo
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_relocate
+import com.trackr.core.designsystem.resources.action_retry
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.theme.TrackrShape
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.item
 import com.trackr.feature.bus.resources.Res as BusRes
 import com.trackr.feature.bus.resources.bus_nearby_empty
-import com.trackr.feature.bus.resources.bus_nearby_loading
 import com.trackr.feature.bus.resources.bus_nearby_stop_detail
 import com.trackr.feature.bus.resources.bus_nearby_title
 import com.trackr.ui.components.arrival.LineBadge
@@ -78,6 +78,16 @@ internal fun LazyListScope.nearbySection(state: BusHomeUiState, onEvent: (BusHom
         state.nearbyCards.isEmpty() && state.isBusy -> item(key = "nearby_loading", contentType = "loading") {
             LoadingPlaceholder()
         }
+
+        // 加载失败且一个站都没有：把原因说出来（不然静默显示「附近暂无站点」，像附近真的没站）
+        state.nearbyCards.isEmpty() && state.nearbyError != null ->
+            item(key = "nearby_error", contentType = "empty_hint") {
+                EmptyHint(text = state.nearbyError) {
+                    TextButton(onClick = { onEvent(BusHomeEvent.Refresh) }) {
+                        Text(stringResource(Res.string.action_retry))
+                    }
+                }
+            }
 
         state.nearbyCards.isEmpty() -> item(key = "nearby_empty", contentType = "empty_hint") {
             EmptyHint(text = stringResource(BusRes.string.bus_nearby_empty)) {
@@ -168,7 +178,13 @@ private fun NearbyStopHeaderRow(stop: NearbyStopUi, onClick: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = dimens.cardPadding, end = dimens.spaceM, top = dimens.spaceL, bottom = dimens.spaceM),
+                .padding(
+                    start = dimens.cardPadding,
+                    end = dimens.spaceM,
+                    top = dimens.spaceL,
+                    // 下面没有线路行时，这一行自己就是整张卡，底部留白要够
+                    bottom = if (stop.lines.isEmpty()) dimens.spaceM else dimens.spaceS
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -203,14 +219,6 @@ private fun NearbyStopHeaderRow(stop: NearbyStopUi, onClick: () -> Unit) {
                     )
                 }
             }
-        }
-        if (stop.lines.isEmpty()) {
-            Text(
-                text = stringResource(BusRes.string.bus_nearby_loading),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = dimens.cardPadding, end = dimens.cardPadding, bottom = dimens.spaceL)
-            )
         }
     }
 }

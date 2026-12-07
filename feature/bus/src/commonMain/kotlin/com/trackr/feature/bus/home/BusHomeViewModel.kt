@@ -122,10 +122,17 @@ class BusHomeViewModel(
             // 定位还没回来，盖掉就变成「附近 1 公里内没找到公交站」，要手动点重新定位才恢复。
             // 真的没有站时由 [refresh] / [loadNearbyStops] 这些显式路径去更新。
             val freshStops = nearbyResult.getOrNull()?.takeIf { it.isNotEmpty() }
-            edit {
-                it.copy(
-                    nearbyStops = freshStops ?: it.nearbyStops,
-                    favoritesRealtime = favResult.getOrNull()?.takeIf { fav -> fav.isNotEmpty() } ?: it.favoritesRealtime
+            edit { current ->
+                val nextStops = freshStops ?: current.nearbyStops
+                val nextError = when {
+                    nearbyResult.isSuccess -> null
+                    nextStops.isEmpty() -> formatNearbyError(nearbyResult.exceptionOrNull())
+                    else -> current.nearbyError
+                }
+                current.copy(
+                    nearbyStops = nextStops,
+                    nearbyError = nextError,
+                    favoritesRealtime = favResult.getOrNull()?.takeIf { fav -> fav.isNotEmpty() } ?: current.favoritesRealtime
                 )
             }
             lastRealtimeRefreshAtMs = elapsedRealtimeMillis()
@@ -316,6 +323,7 @@ class BusHomeViewModel(
             is BusHomeEvent.OpenStop,
             is BusHomeEvent.OpenRoute,
             BusHomeEvent.EditFavorites,
+            BusHomeEvent.CreateRoute,
             BusHomeEvent.OpenSettings -> Unit
         }
     }
@@ -391,7 +399,7 @@ class BusHomeViewModel(
         viewModelScope.launch {
             val seq = ++nearbySeq
             if (showLoading) {
-                edit { it.copy(isLoadingNearby = true) }
+                edit { it.copy(isLoadingNearby = true, nearbyError = null) }
             }
             val targetCity = cityOverride ?: _uiState.value.currentCity
             val result = realtime.getNearbyStops(targetCity, lat, lng, limit = NEARBY_STOPS_LIMIT)
@@ -401,6 +409,11 @@ class BusHomeViewModel(
             edit {
                 it.copy(
                     nearbyStops = stops,
+                    nearbyError = if (result.isFailure && stops.isEmpty()) {
+                        formatNearbyError(result.exceptionOrNull())
+                    } else {
+                        null
+                    },
                     isLoadingNearby = false
                 )
             }
@@ -520,6 +533,7 @@ class BusHomeViewModel(
 
                 val seq = ++nearbySeq
                 val firstResult = realtime.getNearbyStops(targetCity, lat, lng, limit = NEARBY_STOPS_LIMIT)
+                var lastResult = firstResult
                 var stops = firstResult.getOrNull().orEmpty()
 
                 // 人不在已选城市（如出差在外）时，GPS 坐标查不到该城市的站点：改用已选城市中心点再查一次
@@ -528,8 +542,9 @@ class BusHomeViewModel(
                     if (!targetCity.matchesCity(_uiState.value.locatedCity)) {
                         val center = ProvinceCityCatalog.findCityCenterCoordinates(targetCity.cityName)
                         if (center != null) {
-                            stops = realtime.getNearbyStops(targetCity, center.first, center.second, limit = NEARBY_STOPS_LIMIT)
-                                .getOrNull().orEmpty()
+                            val fallbackResult = realtime.getNearbyStops(targetCity, center.first, center.second, limit = NEARBY_STOPS_LIMIT)
+                            lastResult = fallbackResult
+                            stops = fallbackResult.getOrNull().orEmpty()
                             edit { it.copy(currentLat = center.first, currentLng = center.second) }
                         }
                     }
@@ -537,14 +552,20 @@ class BusHomeViewModel(
 
                 // 期间用户换了城市（换城市会另查一次附近站）：这份不要了
                 if (seq != nearbySeq) return@launch
+                val errorText = if (lastResult.isFailure && stops.isEmpty()) {
+                    formatNearbyError(lastResult.exceptionOrNull())
+                } else {
+                    null
+                }
                 edit {
                     it.copy(
                         nearbyStops = stops,
+                        nearbyError = errorText,
                         isLoadingNearby = false
                     )
                 }
                 // 没连上网时附近站会空着：说一句，不然看着像「附近没站」
-                if (firstResult.isFailure && stops.isEmpty()) {
+                if (errorText != null) {
                     addMessage(NEARBY_FAILED, elderText = NEARBY_FAILED_ELDER)
                 }
             }
@@ -554,6 +575,11 @@ class BusHomeViewModel(
             edit { it.copy(isRefreshing = false, isLocating = false, isLoadingNearby = false) }
             lastRealtimeRefreshAtMs = elapsedRealtimeMillis()
         }
+    }
+
+    private fun formatNearbyError(error: Throwable?): String {
+        val detail = error?.message?.trim().orEmpty()
+        return if (detail.isNotEmpty()) "附近站加载失败：$detail" else NEARBY_FAILED
     }
 
     private suspend fun resolveCityOrNull(lat: Double, lng: Double): TransitCity? = try {

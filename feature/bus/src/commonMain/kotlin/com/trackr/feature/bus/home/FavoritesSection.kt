@@ -79,6 +79,7 @@ import com.trackr.feature.bus.resources.bus_favorites_group_city_empty
 import com.trackr.feature.bus.resources.bus_favorites_group_empty
 import com.trackr.feature.bus.resources.bus_favorites_hint_dismiss
 import com.trackr.feature.bus.resources.bus_favorites_show_all_cities
+import com.trackr.feature.bus.resources.bus_favorites_new_route
 import com.trackr.feature.bus.resources.bus_favorites_title
 import com.trackr.feature.bus.resources.bus_station_icon
 import com.trackr.feature.bus.resources.bus_station_loading
@@ -104,25 +105,30 @@ internal fun LazyListScope.favoritesSection(state: BusHomeUiState, onEvent: (Bus
     item(key = "fav_header", contentType = "section_header") {
         SectionHeader(
             title = stringResource(BusRes.string.bus_favorites_title),
-            trailing = if (hasAny || showCityFilter) {
-                {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (showCityFilter) {
-                            FavoritesCityFilterToggle(
-                                currentCityOnly = state.favoritesCurrentCityOnly,
-                                onChange = { onEvent(BusHomeEvent.SetFavoritesCurrentCityOnly(it)) }
-                            )
-                        }
-                        if (hasAny) {
-                            TrackrPillButton(
-                                text = stringResource(Res.string.action_edit),
-                                onClick = { onEvent(BusHomeEvent.EditFavorites) },
-                                modifier = Modifier.testTag(BusHomeTags.EDIT_FAVORITES),
-                            )
-                        }
+            // 「新建路线」一直在（一条收藏都没有时也能起一条自建路线），筛选和「编辑」按需出现
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showCityFilter) {
+                        FavoritesCityFilterToggle(
+                            currentCityOnly = state.favoritesCurrentCityOnly,
+                            onChange = { onEvent(BusHomeEvent.SetFavoritesCurrentCityOnly(it)) }
+                        )
+                    }
+                    TrackrPillButton(
+                        text = stringResource(BusRes.string.bus_favorites_new_route),
+                        onClick = { onEvent(BusHomeEvent.CreateRoute) },
+                        modifier = Modifier.testTag("btn_home_create_route"),
+                    )
+                    if (hasAny) {
+                        Spacer(Modifier.width(8.dp))
+                        TrackrPillButton(
+                            text = stringResource(Res.string.action_edit),
+                            onClick = { onEvent(BusHomeEvent.EditFavorites) },
+                            modifier = Modifier.testTag(BusHomeTags.EDIT_FAVORITES),
+                        )
                     }
                 }
-            } else null
+            }
         )
     }
 
