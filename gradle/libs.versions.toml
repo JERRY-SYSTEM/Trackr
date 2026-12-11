@@ -34,9 +34,9 @@ jacoco = "0.8.12"
 amap3dBundle = "11.3.100_loc11.3.101_sea9.8.1"
 # 以下为重构计划（docs/design/refactor_plan_mad.md）后续步骤预留，第 1 步只登记、暂不应用。
 # Compose Multiplatform 1.12.2 对应 Jetpack Compose 1.12.1（= composeBom 2026.09.00）。
-composeMultiplatform = "1.12.2"
+composeMultiplatform = "1.13.0-alpha02"
 # CMP 1.12.2 配套的 Material3（基于 Jetpack Material3 1.5.0-alpha22，含 MaterialExpressiveTheme）。
-composeMultiplatformMaterial3 = "1.12.0-alpha03"
+composeMultiplatformMaterial3 = "1.13.0-alpha02"
 # CMP 版 Navigation 3 与 lifecycle-viewmodel-navigation3（第 16 步 :core:navigation 用）；
 # Android 上分别解析成 androidx navigation3-ui 1.2.0（= nav3）、lifecycle-viewmodel-navigation3 2.11.0（= lifecycle）。
 navigation3Multiplatform = "1.2.0"
