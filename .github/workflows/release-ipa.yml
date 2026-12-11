@@ -1,0 +1,155 @@
+name: Build & Publish iOS Unsigned IPA
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag or ref to build (leave empty for current branch HEAD)'
+        required: false
+        default: ''
+      upload_to_release:
+        description: 'Upload built IPA to the GitHub Release matching tag'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-ipa-${{ github.event.release.tag_name || github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-ios-release:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.event.inputs.tag || github.ref }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          fi
+
+      - name: Check build environment
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+          pod --version
+          java -version
+          uname -m
+
+      - name: Install CocoaPods dependencies
+        run: pod install --project-directory=iosApp
+
+      - name: Build unsigned Release app
+        env:
+          AMAP_WEB_KEY: ''
+          AMAP_IOS_KEY: ''
+        run: |
+          xcodebuild -workspace iosApp/Trackr.xcworkspace \
+            -scheme Trackr -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath iosApp/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+
+      - name: Package and verify unsigned IPA
+        id: prepare
+        env:
+          EVENT_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if [ -n "$EVENT_TAG" ]; then
+            VERSION="${EVENT_TAG#v}"
+          else
+            VERSION=$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' androidApp/build.gradle.kts | head -n 1)
+          fi
+
+          if [[ ! "$VERSION" =~ ^[a-zA-Z0-9][a-zA-Z0-9._+-]*$ ]]; then
+            echo "::error::Invalid asset version: $VERSION"
+            exit 1
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$EVENT_TAG" >> "$GITHUB_OUTPUT"
+
+          APP="iosApp/DerivedData/Build/Products/Release-iphoneos/Trackr.app"
+
+          if [ ! -d "$APP" ]; then
+            echo "::error::Expected app not found: $APP"
+            exit 1
+          fi
+
+          EXECUTABLE=$(/usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+
+          if [ ! -f "$APP/$EXECUTABLE" ]; then
+            echo "::error::App executable not found"
+            exit 1
+          fi
+
+          # Verify device architecture
+          lipo "$APP/$EXECUTABLE" -verify_arch arm64
+
+          # Verify bundle identifier
+          /usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+
+          # Package unsigned IPA
+          PACKAGE_DIR=$(mktemp -d "$RUNNER_TEMP/trackr-ipa.XXXXXX")
+          trap 'rm -rf "$PACKAGE_DIR"' EXIT
+
+          mkdir -p "$PACKAGE_DIR/Payload" dist
+
+          ditto "$APP" "$PACKAGE_DIR/Payload/Trackr.app"
+
+          IPA="$PWD/dist/trackr-${VERSION}-unsigned.ipa"
+          rm -f "$IPA"
+
+          (cd "$PACKAGE_DIR" && zip -qry "$IPA" Payload)
+
+          # Verify IPA
+          unzip -tq "$IPA"
+
+          {
+            echo "### iOS Unsigned IPA (\`${VERSION}\`)"
+            echo ""
+            echo '```text'
+            shasum -a 256 "$IPA"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Successfully created: $IPA"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: trackr-${{ steps.prepare.outputs.version }}-ipa
+          path: dist/trackr-*-unsigned.ipa
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload IPA to GitHub Release
+        if: ${{ github.event_name == 'release' || (github.event.inputs.upload_to_release == 'true' && steps.prepare.outputs.tag != '') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ steps.prepare.outputs.tag }}
+        run: |
+          gh release upload "$TARGET_TAG" dist/trackr-*-unsigned.ipa --clobber
